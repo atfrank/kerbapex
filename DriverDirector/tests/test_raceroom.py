@@ -119,6 +119,18 @@ def test_driving_camera_counts_presses_from_where_it_is():
     assert sent == ["PGDN", "HOME", "INS", "INS"]
 
 
+def test_the_cycle_key_starts_from_an_external_camera():
+    """End only steps through the external cameras once one is on: from the start camera (the cockpit) PGDN comes first."""
+    game = rr.RaceRoomGame()
+    sent = []
+    game.press = lambda name, hold=0.08: sent.append(name)
+    game.camera(rr.Cue(0, "cycle", "END", 2))
+    assert sent == ["PGDN", "END", "END"]
+    sent.clear()
+    game.camera(rr.Cue(16, "cycle", "END", 1))                     # already on an external camera
+    assert sent == ["END"]
+
+
 def test_kerbapex_overlay_box_sits_in_its_corner():
     g = rr.kerbapex_layout(3440, 1440, 0.24, "bottom-right")
     assert g["w"] == 825 and g["h"] == 541 and g["alignment"] == 10 and g["x"] > 3300 and g["y"] > 1300

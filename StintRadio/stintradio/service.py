@@ -12,6 +12,7 @@ from typing import Optional
 
 from . import laps as LP, trackmap
 from .coach import Coach
+from .config import data_dir
 from .reader import LiveReader
 
 STEAM_GAME = Path("steamapps") / "common" / "Le Mans Ultimate"
@@ -44,6 +45,7 @@ class LiveService:
         self.commentary_cfg = commentary_cfg      # where the ElevenLabs voice id and model are set
         self.cues = None
         self.speaker = None
+        self.ducker = None
         self.engineer = None
         self.radio = None
         self.watch = None
@@ -142,7 +144,9 @@ class LiveService:
             if folder is None and getattr(c, "voice_engine", "windows") == "elevenlabs":
                 folder = voice.silent_folder()            # never a computer voice when the clone was asked for
             folder = folder or voice.make_clips(c.voice_rate, boost)
-            self.speaker = voice.Speaker(voice.master_folder(folder, self.drive))
+            from .ducking import Ducker
+            self.ducker = Ducker(float(getattr(c, "duck_game_db", 0.0)), data_dir() / "duck_state.json")
+            self.speaker = voice.Speaker(voice.master_folder(folder, self.drive), ducker=self.ducker)
         if getattr(c, "style", "countdown") == "engineer":
             from .engineer import Engineer
             from .radio import Radio
@@ -346,6 +350,8 @@ class LiveService:
             self.radio.chatterbox.close()
         if self.recorder is not None:
             self.recorder.close()
+        if self.ducker is not None:
+            self.ducker.close()                       # the game's volume back where it was
         s = self.sample
         if s is not None and not self.replaying and self._learn():           # remembered for next time on this track and car
             self.memory.session_done(s.track, s.car, s.best_lap, max(0, s.lap - 1), bool(self.snap and self.snap["session"] >= 10))

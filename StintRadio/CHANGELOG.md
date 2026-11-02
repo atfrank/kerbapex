@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The game is turned down while the engineer speaks** (`ducking.py`, setting `live.duck_game_db`, 9 dB; 0 = off): only the game's own volume in Windows' mixer, put back a moment after the last word, and mended at the next start if a crash left it low. Videos get the same, so the voice is clear.
+- **Videos show the native overlay**: the picture the overlay window draws (`/overlay_native`, painted by StintRadio, shown in OBS as a browser source) instead of the web page's older look.
+- **Videos: no cockpit in the box of other views.** The first camera key of the second pass was lost while the replay loaded and the End key does nothing until an external camera is on; the opening camera is now set again once the replay runs, and End is preceded by Page Down when needed.
 - **Videos with the KerbApex overlay and the engineer**: Studio replays the recording KerbApex made while you drove a race, in step with the game's replay (`sessionreplay.py`), as a second StintRadio (port 6421) that saves nothing. Its overlay is an OBS source in the video and its engineer is heard on it. The main picture is always the cockpit view from inside the car. `python -m stintradio studio list | make | last`.
 
 - **Studio** tab in the control panel: pick a RaceRoom replay and make the video (DriverDirector), stop it, and upload it as a private YouTube draft. Runs from the source download.

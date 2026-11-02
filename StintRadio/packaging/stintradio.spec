@@ -4,7 +4,7 @@
 # Run from the StintRadio folder via packaging/build.ps1.
 from PyInstaller.utils.hooks import collect_submodules
 
-hidden = collect_submodules("stintradio.sims") + collect_submodules("uvicorn") + collect_submodules("driverdirector") + ["pydantic.deprecated.decorator"]
+hidden = collect_submodules("stintradio.sims") + collect_submodules("uvicorn") + collect_submodules("driverdirector") + ["pydantic.deprecated.decorator", "pycaw", "comtypes"]
 common = dict(
     pathex=["..", "../../DriverDirector"],
     hiddenimports=hidden,

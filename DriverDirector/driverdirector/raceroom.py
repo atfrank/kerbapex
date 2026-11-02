@@ -302,6 +302,7 @@ class RaceRoomGame:
         self.process = process
         self.hwnd = None
         self.driving_at: Optional[int] = None         # the driving camera the game shows now; None when another group is on
+        self.group_at: Optional[str] = None           # the camera group last switched to (None: the game's own start camera)
 
     # -- window
     def running(self) -> bool:
@@ -385,6 +386,10 @@ class RaceRoomGame:
             self.driving_at = cue.presses
         else:
             self.driving_at = None
+        if cue.group == "cycle" and self.group_at not in ("external", "cycle"):
+            self.press("PGDN", hold=0.03)             # End only steps through the external cameras once one is already on
+            time.sleep(0.05)
+        self.group_at = cue.group
         for n in range(presses):
             if n:
                 time.sleep(0.05)                      # quick taps: the angles on the way flash by in a few frames
@@ -556,6 +561,7 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
             time.sleep(1.5)
             game.press("H")
             time.sleep(1.0)
+        game.camera(plan[0])                        # the first press can be lost while the replay loads: say it again once it runs
         t_play = time.monotonic()
         offset = t_play - rec_t
         state = {"frame": telemetry.read() if telemetry else None, "wrap": None}

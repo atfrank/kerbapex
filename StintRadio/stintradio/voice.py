@@ -210,8 +210,9 @@ class Speaker:
     and are dropped when they expire. The most urgent ready item plays first."""
 
     def __init__(self, folder: Path, play: Callable[[str], None] = _play_sync, stale: float = 0.6,
-                 now: Callable[[], float] = time.monotonic, stop: Callable[[], None] = _stop_sync):
+                 now: Callable[[], float] = time.monotonic, stop: Callable[[], None] = _stop_sync, ducker=None):
         self.folder, self.play, self.stale, self.now, self.stop_play = folder, play, stale, now, stop
+        self.ducker = ducker                 # turns the game down while something is said (ducking.Ducker), or None
         self.epoch = 0               # counts interruptions: a call made before one is dropped when it arrives after it
         self.items: list[dict] = []
         self.lock = threading.Lock()
@@ -262,10 +263,15 @@ class Speaker:
             if item["path"].is_file():
                 self.said.append(item["name"])
                 play_log(f"play {item['name']} ({item['path'].parent.name}/{item['path'].name}, prio {item['prio']})")
+                if self.ducker:
+                    self.ducker.hold()
                 try:
                     self.play(str(item["path"]))
                 except Exception as e:
                     play_log(f"play FAILED {item['name']}: {type(e).__name__}")
+                finally:
+                    if self.ducker:
+                        self.ducker.release()
                 play_log(f"done {item['name']}")
 
 

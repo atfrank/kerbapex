@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KerbApex overlay (native picture)</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:transparent; }
+  /* ?panel=1: a faint dark glass behind the picture, so it reads over bright scenery in a video (OBS clears page backgrounds) */
+  body.panel { background:rgba(7,9,13,.42); border-radius:14px; }
+  canvas { display:block; width:100%; height:100%; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// The picture is the one the overlay window draws over the game: StintRadio paints it and this page only shows it.
+if (/[?&]panel=1/.test(location.search)) document.body.classList.add("panel");
+const cv = document.getElementById("c"), cx = cv.getContext("2d");
+async function tick() {
+  const t0 = performance.now();
+  try {
+    const w = innerWidth, h = innerHeight;
+    const r = await fetch(`/api/overlay.bgra?w=${w}&h=${h}`, { cache: "no-store" });
+    if (r.ok) {
+      const fw = +r.headers.get("X-W"), fh = +r.headers.get("X-H"), src = new Uint8Array(await r.arrayBuffer());
+      const img = cx.createImageData(fw, fh), d = img.data;
+      for (let i = 0; i < src.length; i += 4) {
+        const a = src[i + 3];
+        if (a === 0) { d[i + 3] = 0; continue; }
+        const k = a === 255 ? 1 : 255 / a;
+        d[i] = Math.min(255, src[i + 2] * k); d[i + 1] = Math.min(255, src[i + 1] * k); d[i + 2] = Math.min(255, src[i] * k); d[i + 3] = a;
+      }
+      cv.width = fw; cv.height = fh;
+      cx.putImageData(img, 0, 0);
+    }
+  } catch (e) {}
+  setTimeout(tick, Math.max(30, 100 - (performance.now() - t0)));
+}
+tick();
+</script>
+</body>
+</html>

@@ -115,7 +115,7 @@ def stop_engineer() -> None:
 
 
 def overlay_url() -> str:
-    return f"http://127.0.0.1:{VIDEO_PORT}/overlay?panel=1"
+    return f"http://127.0.0.1:{VIDEO_PORT}/overlay_native?panel=1"
 
 
 # ---- making a video ------------------------------------------------------------------------------------------------------

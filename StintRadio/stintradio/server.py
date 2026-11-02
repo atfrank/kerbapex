@@ -218,6 +218,26 @@ def create_app(s: Settings) -> FastAPI:
         """The compact map, delta and sectors for the window laid over the game (python -m stintradio overlay)."""
         return FileResponse(WEB / "overlay.html", headers={"Cache-Control": "no-store"})
 
+    frames = {"maker": None}
+
+    @app.get("/api/overlay.bgra")
+    def overlay_pixels(w: int = 826, h: int = 541):
+        """The native overlay's current picture as raw premultiplied BGRA (see overlay_native.html); a Windows-only drawing."""
+        from fastapi.responses import Response
+        try:
+            from .overlay_frame import FrameMaker
+            if frames["maker"] is None:
+                frames["maker"] = FrameMaker()
+            fw, fh, px = frames["maker"].frame(race(), track, overlay, w, h)
+        except (ImportError, OSError, AttributeError) as e:
+            raise HTTPException(501, f"the native overlay can only be drawn on Windows ({e})")
+        return Response(px, media_type="application/octet-stream", headers={"Cache-Control": "no-store", "X-W": str(fw), "X-H": str(fh)})
+
+    @app.get("/overlay_native")
+    def overlay_native_page():
+        """The native overlay's picture in a web page, for a browser source in OBS (the Studio videos)."""
+        return FileResponse(WEB / "overlay_native.html", headers={"Cache-Control": "no-store"})
+
     @app.get("/trackmap.js")
     def trackmap_js():
         return FileResponse(WEB / "trackmap.js", media_type="text/javascript", headers={"Cache-Control": "no-store"})

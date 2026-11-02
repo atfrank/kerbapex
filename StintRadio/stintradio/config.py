@@ -70,6 +70,7 @@ class LiveSettings(BaseModel):
     chatterbox_threads: int = 4        # CPU threads Chatterbox may use (low, so the game keeps its frames)
     voice_rate: int = 3                # Windows voice speed (-10..10)
     voice_boost_db: float = 12.0       # how much the cues are compressed and lifted (louder over the engine; 0 = as spoken)
+    duck_game_db: float = 9.0          # how far the game's own volume is turned down while the engineer speaks (0 = never)
     voice_drive_db: float = 6.0        # a second stage on every cue: hard compression and soft clipping (about 5 dB louder; 0 = off)
     countdown_variety: bool = True     # vary the countdowns (full, short, just "brake") and the reminders instead of the same every lap
 

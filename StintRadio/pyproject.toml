@@ -5,6 +5,7 @@ description = "A race engineer on the radio while you drive Le Mans Ultimate: br
 requires-python = ">=3.11"
 dependencies = [
   "fastapi", "uvicorn[standard]", "pydantic",
+  "pycaw; sys_platform == 'win32'",   # per-program volume: the game is turned down while the engineer speaks
   "driverdirector",               # shared telemetry, driving analysis, ffmpeg and ElevenLabs helpers (installed from ../DriverDirector)
 ]
 
