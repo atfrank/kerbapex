@@ -14,7 +14,7 @@
 <canvas id="c"></canvas>
 <script>
 // The picture is the one the overlay window draws over the game: StintRadio paints it and this page only shows it.
-if (/[?&]panel=1/.test(location.search)) document.body.classList.add("panel");
+const GLASS = /[?&]panel=1/.test(location.search);
 const cv = document.getElementById("c"), cx = cv.getContext("2d");
 async function tick() {
   const t0 = performance.now();
@@ -30,6 +30,7 @@ async function tick() {
         const k = a === 255 ? 1 : 255 / a;
         d[i] = Math.min(255, src[i + 2] * k); d[i + 1] = Math.min(255, src[i + 1] * k); d[i + 2] = Math.min(255, src[i] * k); d[i + 3] = a;
       }
+      document.body.classList.toggle("panel", GLASS && r.headers.get("X-Blank") !== "1");   // nothing to show yet: no glass either
       cv.width = fw; cv.height = fh;
       cx.putImageData(img, 0, 0);
     }

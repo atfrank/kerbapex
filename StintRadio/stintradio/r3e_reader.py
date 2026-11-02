@@ -160,8 +160,10 @@ class R3EReader:
         out = []
         n = max(0, min(struct.unpack_from("<i", b, O["num_cars"])[0], MAX_DRIVERS))
         me_slot = struct.unpack_from("<i", b, O["slot_id"])[0]
-        for k in range(n):
+        for k in range(n or MAX_DRIVERS):             # a replay can report no cars at all while its records are filled: go by the names
             o = DRIVERS_AT + k * RECORD
+            if not n and len(_text(b[o:o + 64])) < 2:
+                continue
             g = lambda name, fmt="i": struct.unpack_from("<" + fmt, b, o + D[name])[0]
             slot = g("slot_id")
             out.append({"id": slot, "name": _text(b[o:o + 64]), "cls": self.class_name(g("class_id")),

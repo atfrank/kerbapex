@@ -228,10 +228,17 @@ def create_app(s: Settings) -> FastAPI:
             from .overlay_frame import FrameMaker
             if frames["maker"] is None:
                 frames["maker"] = FrameMaker()
-            fw, fh, px = frames["maker"].frame(race(), track, overlay, w, h)
-        except (ImportError, OSError, AttributeError) as e:
-            raise HTTPException(501, f"the native overlay can only be drawn on Windows ({e})")
-        return Response(px, media_type="application/octet-stream", headers={"Cache-Control": "no-store", "X-W": str(fw), "X-H": str(fh)})
+            fw, fh, px, blank = frames["maker"].frame(race, track, overlay, w, h)
+        except Exception as e:
+            import traceback
+            try:
+                with open(data_dir() / "overlay_frame.log", "a", encoding="utf-8") as f:
+                    f.write(time.strftime("%H:%M:%S ") + traceback.format_exc() + "\n")
+            except OSError:
+                pass
+            frames["maker"] = None                       # start from a clean picture next time
+            raise HTTPException(501, f"the native overlay's picture could not be drawn ({type(e).__name__}: {e})")
+        return Response(px, media_type="application/octet-stream", headers={"Cache-Control": "no-store", "X-W": str(fw), "X-H": str(fh), "X-Blank": "1" if blank else "0"})
 
     @app.get("/overlay_native")
     def overlay_native_page():
