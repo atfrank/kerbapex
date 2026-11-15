@@ -183,7 +183,9 @@ def _rr_last(s, args: list[str]) -> int:
     print("plan: " + " | ".join(r.name for r in races), flush=True)
     if up:
         _rr_youtube_ready(s)
-    opts = [a for a in args[1:] if a.startswith("--") and a not in ("--join", "--upload", "--privacy")]
+    rest = args[2:] if len(args) > 1 and args[1].isdigit() else args[1:]
+    opts = [a for i, a in enumerate(rest)             # the make options, with their values (--start 4)
+            if a not in ("--join", "--upload", "--privacy") and not (i and rest[i - 1] == "--privacy")]
     opts = opts if "--restart" in opts or "--no-load" in opts else opts + ["--restart"]
     videos, links = [], []
     for r in races:
