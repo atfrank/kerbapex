@@ -28,6 +28,42 @@ class DryRunObs:
     def connect(self): self.log.append(("connect",))
     def fresh(self): self.log.append(("fresh",))
     def set_scene(self, name): self.log.append(("scene", name))
+    def start_record(self, directory=None): self.log.append(("start", directory))
+
+    def stop_record(self) -> str: self.log.append(("stop",)); return ""
+    def status(self) -> dict: return {"connected": False, "recording": False, "dry_run": True}
+
+    def refresh_overlay(self, name="DriverDirector Overlay"): self.log.append(("refresh",))
+    def set_item_enabled(self, scene, source, enabled): self.log.append(("item", source, enabled)); return True
+
+    # live-compositing no-ops (recorded in `log` so tests can assert on them)
+    def setup_pip(self, scene, files, size, corner, **kw):
+        self.log.append(("setup_pip", list(files))); return [{"i": i} for i, _ in enumerate(files)]
+    def pip_show(self, h, cursor_ms=0): self.log.append(("pip_show", h["i"], cursor_ms))
+    def pip_hide(self, h): self.log.append(("pip_hide", h["i"]))
+    def pip_cleanup(self, handles): self.log.append(("pip_cleanup",))
+
+
+class Obs:
+    def __init__(self, cfg: ObsSettings):
+        self.cfg = cfg
+        self._c = None
+
+    def connect(self) -> None:
+        import obsws_python as obs
+        u = urlparse(self.cfg.url)
+        self._c = obs.ReqClient(host=u.hostname or "127.0.0.1", port=u.port or 4455,
+                                password=self.cfg.password, timeout=5)
+
+    def _req(self):
+        if self._c is None:
+            self.connect()
+        return self._c
+
+    def set_scene(self, name: str) -> None:
+        self._scene = name
+        self._req().set_current_program_scene(name)
+
     def fresh(self) -> None:
         """Close OBS (it is stuck) and start it again, then wait until it answers and has hooked the game."""
         import subprocess
@@ -86,76 +122,6 @@ class DryRunObs:
             print("obs: recording did not start, restarting OBS", flush=True)
             self.fresh()                        # stopping and starting a hung recording crashes OBS: restart it instead
         raise RuntimeError("OBS would not start recording")
-
-    def stop_record(self) -> str: self.log.append(("stop",)); return ""
-    def status(self) -> dict: return {"connected": False, "recording": False, "dry_run": True}
-
-    def refresh_overlay(self, name="DriverDirector Overlay"): self.log.append(("refresh",))
-    def set_item_enabled(self, scene, source, enabled): self.log.append(("item", source, enabled)); return True
-
-    # live-compositing no-ops (recorded in `log` so tests can assert on them)
-    def setup_pip(self, scene, files, size, corner, **kw):
-        self.log.append(("setup_pip", list(files))); return [{"i": i} for i, _ in enumerate(files)]
-    def pip_show(self, h, cursor_ms=0): self.log.append(("pip_show", h["i"], cursor_ms))
-    def pip_hide(self, h): self.log.append(("pip_hide", h["i"]))
-    def pip_cleanup(self, handles): self.log.append(("pip_cleanup",))
-
-
-class Obs:
-    def __init__(self, cfg: ObsSettings):
-        self.cfg = cfg
-        self._c = None
-
-    def connect(self) -> None:
-        import obsws_python as obs
-        u = urlparse(self.cfg.url)
-        self._c = obs.ReqClient(host=u.hostname or "127.0.0.1", port=u.port or 4455,
-                                password=self.cfg.password, timeout=5)
-
-    def _req(self):
-        if self._c is None:
-            self.connect()
-        return self._c
-
-    def set_scene(self, name: str) -> None:
-        self._scene = name
-        self._req().set_current_program_scene(name)
-
-    def start_record(self, directory: str | None = None) -> None:
-        c = self._req()
-        d = directory or self.cfg.output_dir
-        if c.get_record_status().output_active:
-            c.stop_record()   # a run that was killed left OBS recording; it would refuse the new folder
-        if d:
-            Path(d).mkdir(parents=True, exist_ok=True)
-            for attempt in range(12):                # OBS refuses a new folder while it is still closing the last file
-                try:
-                    c.set_record_directory(d)
-                    break
-                except Exception:
-                    if attempt == 11:
-                        raise
-                    time.sleep(2.5)
-        for attempt in range(3):                     # the AMF encoder sometimes hangs on start: make sure frames really flow
-            c.start_record()
-            ok = False
-            for _ in range(12):
-                time.sleep(2.5)
-                try:
-                    s = c.get_record_status()
-                    if s.output_active and s.output_bytes > 0:
-                        ok = True
-                        break
-                except Exception:
-                    pass
-            if ok:
-                return
-            try:
-                c.stop_record()
-            except Exception:
-                pass
-            time.sleep(8)
-        raise RuntimeError("OBS would not start recording (the encoder hangs)")
 
     def stop_record(self) -> str:
         return self._req().stop_record().output_path
