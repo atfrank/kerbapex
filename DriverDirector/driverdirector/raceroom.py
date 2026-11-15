@@ -1,4 +1,4 @@
-"""RaceRoom Racing Experience: replay library, game control, recording and finishing.
+﻿"""RaceRoom Racing Experience: replay library, game control, recording and finishing.
 
 RaceRoom has no replay API. What it offers instead, all verified live on 2026-10-26:
 
@@ -20,6 +20,7 @@ import json
 import os
 import random
 import re
+import unicodedata
 import struct
 import subprocess
 import sys
@@ -288,6 +289,14 @@ class GameError(RuntimeError):
     pass
 
 
+class RecordingLost(RuntimeError):
+    """OBS stopped recording while the replay was playing."""
+
+
+class SpaceError(RuntimeError):
+    """Not enough room on the video drive."""
+
+
 class RaceRoomGame:
     """Finds the RaceRoom window and drives it with real key presses and clicks. The window must be in front for any
     input, so every method brings it forward first and refuses to send input if it cannot."""
@@ -296,7 +305,7 @@ class RaceRoomGame:
     LOGO = (0.225, 0.085)                         # the RaceRoom logo: back to the main menu from any page
     ICON_REPLAYS = (0.797, 0.083)                 # film icon in the top bar of the menu
     SEARCH = (0.509, 0.083)                       # the replay list's search box
-    FIRST_PLAY = (0.2065, 0.203)                   # play arrow of the first row
+    FIRST_PLAY = (0.199, 0.2023)                   # play arrow of the first row (measured 2026-11-03 after a game update moved it left)
 
     def __init__(self, process: str = "RRRE64.exe"):
         self.process = process
@@ -335,6 +344,9 @@ class RaceRoomGame:
         if user32.IsIconic(h):
             user32.ShowWindow(h, 9)
             time.sleep(0.8)
+        if not self._large(h):
+            user32.ShowWindow(h, 3)               # SW_MAXIMIZE: restoring a window can leave it small, and every click place is a fraction of it
+            time.sleep(1.0)
         if user32.GetForegroundWindow() != h:
             user32.keybd_event(0x12, 0, 0, 0)     # a tap of Alt lets SetForegroundWindow through
             user32.keybd_event(0x12, 0, 2, 0)
@@ -342,12 +354,21 @@ class RaceRoomGame:
             time.sleep(0.4)
         return user32.GetForegroundWindow() == h
 
+    @staticmethod
+    def _large(h) -> bool:
+        """The window covers most of the screen (the replay list and menus are laid out for that)."""
+        r = wintypes.RECT()
+        user32.GetClientRect(h, ctypes.byref(r))
+        return r.right >= 0.85 * user32.GetSystemMetrics(0)
+
     def need_front(self) -> None:
-        for _ in range(4):                        # OBS or another window may grab the focus for a moment
+        for _ in range(12):                       # OBS, a notification or another window may grab the focus for a moment
             if self.front():
                 return
-            time.sleep(0.5)
-        raise GameError("could not bring RaceRoom to the front (another window has focus)")
+            time.sleep(1.0)
+        who = ctypes.create_unicode_buffer(200)
+        user32.GetWindowTextW(user32.GetForegroundWindow(), who, 200)
+        raise GameError(f"could not bring RaceRoom to the front (another window has focus: {who.value!r})")
 
     def client_rect(self) -> tuple[int, int, int, int]:
         h = self.hwnd or self.find_window()
@@ -403,6 +424,14 @@ class RaceRoomGame:
                 user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(_INPUT))
             time.sleep(0.03)
 
+    def clear_text(self) -> None:
+        """Empty the focused text box (Ctrl+A, Delete): the game keeps the last filter text, and typed text lands beside it."""
+        self.need_front()
+        for vk, flag in ((0x11, 0), (0x41, 0), (0x41, 2), (0x11, 2), (0x2E, 0), (0x2E, 2)):
+            user32.keybd_event(vk, 0, flag, 0)
+            time.sleep(0.05)
+        time.sleep(0.4)
+
     def click_at(self, fx: float, fy: float) -> None:
         self.need_front()
         x, y, w, h = self.client_rect()
@@ -415,18 +444,51 @@ class RaceRoomGame:
     def quit(self) -> None:
         """Close the game. Leaving a replay with Esc and Enter can stick on its "Exit replay?" dialog, and a replay loops
         for ever, so a finished run just ends the process; the next run starts a fresh game anyway."""
+        self._keep_graphics()
         if self.running():
             os.system(f'taskkill /IM {self.process} /F >nul 2>&1')
             time.sleep(3)
+            self._restore_graphics()
         self.hwnd = None
+
+    _gfx_keep: Optional[bytes] = None
+
+    @staticmethod
+    def _gfx_file() -> Optional[Path]:
+        tail = Path("My Games") / "SimBin" / "RaceRoom Racing Experience" / "UserData" / "graphics_options.xml"
+        for base in (Path.home() / "OneDrive" / "Documents", Path.home() / "Documents"):
+            if (base / tail).exists():
+                return base / tail
+        return None
+
+    def _keep_graphics(self) -> None:
+        """Remember the user's display settings (the first time, before the game is closed): they are never changed on purpose."""
+        f = self._gfx_file()
+        if f is not None and RaceRoomGame._gfx_keep is None:
+            try:
+                RaceRoomGame._gfx_keep = f.read_bytes()
+            except OSError:
+                pass
+
+    def _restore_graphics(self) -> None:
+        """A killed game can write its video settings back as 1024x768 (the menu then comes up stretched and ignores clicks).
+        If the file no longer matches what the user had, put the user's own copy back while the game is closed."""
+        f, keep = self._gfx_file(), RaceRoomGame._gfx_keep
+        try:
+            if f is not None and keep is not None and f.read_bytes() != keep:
+                f.write_bytes(keep)
+        except OSError:
+            pass
 
     def restart(self, settle: float = 50.0) -> None:
         """Quit the game and start it again from Steam, to the main menu. Exiting a replay and loading another one
         re-opens the first, so every replay gets a fresh game."""
         self.driving_at = None
+        self._keep_graphics()
         if self.running():
             os.system(f'taskkill /IM {self.process} /F >nul 2>&1')
             time.sleep(6)
+        self._restore_graphics()
         self.hwnd = None
         t_end = time.monotonic() + 240
         t_ask = 0.0
@@ -458,6 +520,48 @@ class RaceRoomGame:
                     for j in range(rows) for i in range(cols)]
         finally:
             user32.ReleaseDC(None, dc)
+
+    def find_play(self) -> Optional[tuple]:
+        """The first row's play arrow in the replay list, found on screen: (fraction across, fraction down) of the window, or None.
+        The row has two small white icons (a star, then the play arrow) left of the file name; the arrow is the right one. Looking
+        for it, instead of trusting a fixed place, survives the game's menu being moved by an update or drawn at another size."""
+        x, y, w, h = self.client_rect()
+        step = max(2, int(w / 1100))
+        x0, x1, y0, y1 = int(x + w * 0.165), int(x + w * 0.212), int(y + h * 0.175), int(y + h * 0.232)
+        dc = user32.GetDC(None)
+        try:
+            lit = set()
+            for yy in range(y0, y1, step):
+                for xx in range(x0, x1, step):
+                    c = gdi32.GetPixel(dc, xx, yy)
+                    r, g, b = c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF
+                    if min(r, g, b) > 185:
+                        lit.add((xx, yy))
+        finally:
+            user32.ReleaseDC(None, dc)
+        blobs: list[list] = []
+        seen: set = set()
+        for p in sorted(lit):                         # groups of lit pixels that touch (one step apart)
+            if p in seen:
+                continue
+            todo, blob = [p], []
+            seen.add(p)
+            while todo:
+                q = todo.pop()
+                blob.append(q)
+                for dx in (-step, 0, step):
+                    for dy in (-step, 0, step):
+                        n = (q[0] + dx, q[1] + dy)
+                        if n in lit and n not in seen:
+                            seen.add(n)
+                            todo.append(n)
+            if len(blob) >= 3:
+                blobs.append(blob)
+        if not blobs:
+            return None
+        centres = [(sum(a for a, _ in b) / len(b), sum(c for _, c in b) / len(b)) for b in blobs]
+        cx, cy = max(centres, key=lambda c: c[0])      # the right-most icon of the row: the play arrow
+        return (cx - x) / w, (cy - y) / h
 
     def moving(self, gap: float = 1.0) -> bool:
         """True if the picture changes over `gap` seconds. A paused replay is pixel-identical; a running one never is
@@ -493,15 +597,21 @@ class RaceRoomGame:
     def load_replay(self, name: str, settle: float = 12.0) -> None:
         """From the main menu: open the replay list, filter it to `name` and play the first row. The replay opens paused."""
         self.need_front()
+        self.press("ESC")                            # a news video can pop up over the start page and swallow every click
+        time.sleep(1.5)
         self.click_at(*self.LOGO)                    # the game starts on the page last left open (settings, for one)
         time.sleep(2.5)
         self.click_at(*self.ICON_REPLAYS)
         time.sleep(2.5)
         self.click_at(*self.SEARCH)
         time.sleep(0.5)
+        self.clear_text()
         self.type_text(name)
         time.sleep(1.5)
-        self.click_at(*self.FIRST_PLAY)
+        play = self.find_play()
+        if play is None:
+            print("the play arrow was not found on screen; using its usual place", flush=True)
+        self.click_at(*(play or self.FIRST_PLAY))
         time.sleep(settle)
 
     def exit_replay(self, settle: float = 10.0) -> None:
@@ -544,6 +654,17 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
     if load:
         progress(0.0, f"loading {info.name}")
         game.load_replay(info.name)
+        if telemetry is not None:                  # the game must really be in the replay: a missed click leaves it on the list
+            for attempt in (1, 2):
+                if _wait_for(lambda: bool(telemetry.read().track), 40.0):
+                    break
+                if attempt == 1:
+                    progress(0.0, "the replay did not open; clicking its play button again")
+                    game.need_front()
+                    game.click_at(*(game.find_play() or game.FIRST_PLAY))
+                    time.sleep(12.0)
+            else:
+                raise GameError("the replay did not open (the game is still on its replay list)")
     game.need_front()
     if t0 >= 6:
         _skip(game, t0)                            # the replay is paused, so the skips land exactly
@@ -564,9 +685,14 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
         game.camera(plan[0])                        # the first press can be lost while the replay loads: say it again once it runs
         t_play = time.monotonic()
         offset = t_play - rec_t
-        state = {"frame": telemetry.read() if telemetry else None, "wrap": None}
+        state = {"frame": telemetry.read() if telemetry else None, "wrap": None, "obs_at": time.monotonic()}
 
         def wrapped() -> bool:
+            if time.monotonic() - state["obs_at"] > 10.0:          # OBS died or stopped (full disk, crash): do not play on for nothing
+                state["obs_at"] = time.monotonic()
+                st = obs.status() if hasattr(obs, "status") else {}
+                if not st.get("dry_run") and not st.get("recording"):
+                    raise RecordingLost("OBS stopped recording part-way (it crashed, or the disk is full)")
             if not telemetry:
                 return False
             frame = telemetry.read()
@@ -602,8 +728,22 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
                 game.press("H")                     # bring the bar back for whoever uses the game next
             except GameError:
                 pass
+    if not raw and hasattr(obs, "status") and not obs.status().get("dry_run"):
+        raise RecordingLost("OBS did not keep the recording (it was not recording when the replay ended)")
     progress(1.0, "recorded")
     return Recording(raw, offset, length, plan, marks)
+
+
+def _wait_for(check, seconds: float) -> bool:
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        try:
+            if check():
+                return True
+        except Exception:
+            pass
+        time.sleep(1.0)
+    return False
 
 
 def _focus_progress(frame, driver: str) -> Optional[float]:
@@ -685,6 +825,7 @@ def _wait_until(t: float, cancelled: Callable[[], bool], stop: Callable[[], bool
 
 # ---- finishing and publishing ---------------------------------------------------------------------------------------
 def slug(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     return re.sub(r"[^A-Za-z0-9]+", "-", text).strip("-")
 
 
@@ -710,7 +851,7 @@ def finish(info: ReplayInfo, rec: Recording, cfg: RaceRoomSettings, out_dir: str
     while Path(out).exists():
         out = str(Path(out_dir) / final_name(info, driver).replace(".mp4", f" ({n}).mp4"))
         n += 1
-    extra = {} if inset is None else {"inset": inset.raw, "inset_offset": inset_start, "inset_size": cfg.inset_size}
+    extra = {} if inset is None else {"inset": inset.raw, "inset_offset": inset_start, "inset_size": cfg.inset_size, "inset_audio": "driving" in (cfg.inset_weights or {})}
     compose.compose_cinematic(rec.raw, out, main_start, dur, None, progress=progress, letterbox=0.0,
                               grade="none", fade_s=cfg.fade_s, title=title_lines(info, driver) if cfg.title_s else (),
                               title_s=cfg.title_s, game_level_db=0.0, **extra)
@@ -819,3 +960,98 @@ def ensure_scene(obs, cfg: RaceRoomSettings, overlay_url: str = "") -> list[str]
         c.set_scene_item_enabled(cfg.scene, top, True)
         c.set_scene_item_index(cfg.scene, top, 99)                    # on top of the game picture
     return added
+
+
+# ---- disk space, raw files and joined videos ------------------------------------------------------------------------
+GB = 2 ** 30
+GB_PER_MINUTE = 0.9                    # measured 2026-11: OBS raw files and finished videos at 3440x1440, both about this
+
+
+def space_needed(seconds: float, passes: int = 2) -> int:
+    """Bytes a video needs while it is made: one raw file per pass plus the finished video, and a margin."""
+    return int(((passes + 1) * GB_PER_MINUTE * seconds / 60 + 5) * GB)
+
+
+def is_raw(p: Path) -> bool:
+    """An OBS raw recording (named by OBS's own pattern), not a finished video (`<track>_<date>_<session>_<driver>`)."""
+    return re.search(r"_\d{4}-\d{2}-\d{2}_", p.name) is None
+
+
+def finished_videos(out_dir: str) -> list[Path]:
+    """The finished videos of the folder, oldest first."""
+    return sorted((p for p in Path(out_dir).glob("*.mp4") if not is_raw(p)), key=lambda p: p.stat().st_mtime)
+
+
+def check_space(out_dir: str, seconds: float, passes: int = 2, make_room: bool = False, keep: tuple = (),
+                free: Callable[[str], int] | None = None, say: Callable[[str], None] = lambda m: None) -> int:
+    """Raise SpaceError unless the video drive has room for this video. With `make_room` the oldest finished videos
+    (never those in `keep`) are deleted until it fits. Returns the free bytes."""
+    import shutil
+    free = free or (lambda d: shutil.disk_usage(d).free)
+    Path(out_dir).mkdir(parents=True, exist_ok=True)
+    need = space_needed(seconds, passes)
+    if make_room:
+        for old in finished_videos(out_dir):
+            if free(out_dir) >= need:
+                break
+            if str(old) in keep:
+                continue
+            say(f"low space: deleting the oldest finished video {old.name}")
+            old.unlink()
+    have = free(out_dir)
+    if have < need:
+        raise SpaceError(f"the video drive is too full: {out_dir} has {have / GB:.0f} GB free and this video needs about "
+                         f"{need / GB:.0f} GB. Free some space (raw recordings and old videos) and try again.")
+    return have
+
+
+def remove_raw(*recs) -> list[str]:
+    """Delete the raw recordings of a video (only finished videos are kept). Returns what was deleted."""
+    gone = []
+    for r in recs:
+        raw = getattr(r, "raw", r) if r else ""
+        if raw and Path(raw).is_file():
+            Path(raw).unlink()
+            gone.append(raw)
+    return gone
+
+
+def join_chapters(parts: list[tuple[str, float, int]]) -> list[tuple[float, str]]:
+    """Chapters of a video joined from several races. `parts` are (track, seconds, finishing place) in order: each race
+    gets its start, its halfway point and its closing laps."""
+    out, at = [], 0.0
+    for track, n, place in parts:
+        out += [(at, f"{track}: race start" + (f" (finished P{place})" if place else "")),
+                (at + n / 2, f"{track}: halfway"), (at + max(n - 150, n * 0.8), f"{track}: closing laps")]
+        at += n
+    return out
+
+
+def join_draft(drafts: list[dict], lengths: list[float], places: list[int]) -> dict:
+    """Title, description (with chapters) and tags of the joined video, from each race's own draft."""
+    from . import youtube
+    split = [d["title"].split("|") if "|" in d["title"] else ["", d["title"], ""] for d in drafts]
+    tracks = [s[1].strip().removesuffix(" Race") for s in split]
+    who, game = split[0][0].strip(), split[0][-1].strip()
+    paras = [d["description"].split("\n\n") for d in drafts]
+    footer = [x for x in paras[-1][1:] if not x.startswith("Chapters")]
+    ch = join_chapters(list(zip(tracks, lengths, places)))
+    lines = [p[0] for p in paras] + ["", "Chapters"] + [f"{youtube.clock(t)} {l}" for t, l in ch]
+    desc = "\n".join(lines) + ("\n\n" + "\n\n".join(footer) if footer else "")
+    return {"title": " | ".join(x for x in (who, " + ".join(tracks), game) if x)[:100], "description": desc[:4900],
+            "tags": drafts[0].get("tags", [])}
+
+
+def join_videos(videos: list[str], out: str, run=None) -> str:
+    """Put finished videos end to end without re-encoding (they come from the same pipeline, so the streams match)."""
+    import subprocess
+    lst = Path(out).with_suffix(".txt")
+    lst.write_text("".join("file '" + v.replace("\\", "/").replace("'", "'\\''") + "'\n" for v in videos), encoding="utf-8")
+    try:
+        r = (run or subprocess.run)(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst),
+                                     "-c", "copy", out])
+        if getattr(r, "returncode", 0):
+            raise RuntimeError("ffmpeg could not join the videos")
+    finally:
+        lst.unlink(missing_ok=True)
+    return out

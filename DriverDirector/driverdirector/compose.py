@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import time
+import unicodedata
 from pathlib import Path
 from typing import Sequence
 
@@ -41,6 +42,7 @@ def _font() -> str | None:
 
 def _plain(text: str) -> str:
     """Text safe to put in a drawtext filter: letters, digits, space and a few marks."""
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()   # "Autódromo" -> "Autodromo"
     return re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 .\-/]", " ", text)).strip()
 
 
@@ -430,11 +432,11 @@ def build_cinematic_command(main: str, out: str, main_offset: float, duration: f
                             encoder: str = "libx264", size: tuple[int, int] | None = None, letterbox: float = 2.76,
                             grade: str = "film", fade_s: float = 2.0, title: Sequence[str] = (), title_s: float = 7.0,
                             game_level_db: float = -6.0, inset: str | None = None, inset_offset: float = 0.0,
-                            inset_size: float = 0.30) -> list[str]:
+                            inset_size: float = 0.30, inset_audio: bool = False) -> list[str]:
     """One pass over the raw recording: grade, letterbox, fade from/to black, the opening title, and the game sound
     lowered under the music (`music` is a finished bed of the same length, or None). With `inset` (a second recording of the
     same stretch, starting `inset_offset` s in) it is shown in a bordered box in the top right corner, `inset_size` x the
-    width; its own sound is not used."""
+    width; its own sound is not used, unless `inset_audio` (then the game sound is the inset's, e.g. the cockpit's)."""
     w, h = size or probe_size(main)
     w, h = w or 3440, h or 1440
     cmd = [ffmpeg_bin(), "-y"] + (["-ss", f"{main_offset:.3f}"] if main_offset > 0 else []) + \
@@ -461,14 +463,15 @@ def build_cinematic_command(main: str, out: str, main_offset: float, duration: f
     else:
         parts = [f"[0:v]{','.join(vf) if vf else 'null'}[v]"]
     music_in = 2 if inset else 1
+    asrc = 1 if (inset and inset_audio) else 0
     af = f"volume={game_level_db:.2f}dB"
     if fade_s > 0:
         af += f",afade=t=in:d={fade_s:.2f},afade=t=out:st={max(0.0, duration - fade_s):.2f}:d={fade_s:.2f}"
     if music:
-        parts.append(f"[0:a]aresample=48000,{af}[g]")
+        parts.append(f"[{asrc}:a]aresample=48000,{af}[g]")
         parts.append(f"[g][{music_in}:a]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[a]")
     else:
-        parts.append(f"[0:a]{af}[a]")
+        parts.append(f"[{asrc}:a]{af}[a]")
     cmd += ["-filter_complex", ";".join(parts), "-map", "[v]", "-map", "[a]"]
     return cmd + ENCODERS[encoder] + ["-c:a", "aac", "-b:a", "320k", out]
 
