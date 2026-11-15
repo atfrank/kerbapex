@@ -215,7 +215,12 @@ class RaceRoomSettings(BaseModel):
     # in a box in the top right corner, other views (the replay is played twice; `weights` above is only used with --no-inset).
     inset: bool = True
     main_weights: dict[str, int] = {"driving": 1}
-    inset_weights: dict[str, int] = {"external": 2, "cycle": 3}
+    # The box may show every camera but the one in the main picture (user, 2026-11-15): the trackside cameras, the ten
+    # onboard cameras and the driving group's Hood, Nose and Chase.
+    inset_weights: dict[str, int] = {"external": 2, "cycle": 3, "onboard": 3, "driving": 2}
+    # Which cameras of a group the box uses (driving: 1 Hood, 2 Nose, 3 Chase, 4 Cockpit; onboard: 1 to 10). The main
+    # picture's own camera is always left out.
+    inset_angles: dict[str, list[int]] = {"driving": [1, 2, 3], "onboard": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
     inset_size: float = 0.30                      # width of the box as a fraction of the picture
     shot_s: float = 16.0                          # seconds a camera holds (each varies by +-20%)
     min_shot: float = 8.0

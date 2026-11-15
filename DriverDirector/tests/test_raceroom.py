@@ -58,8 +58,12 @@ def test_camera_plan_takes_its_own_weights():
     cfg = RaceRoomSettings()
     main = rr.camera_plan(600, cfg, weights=cfg.main_weights)
     assert {c.group for c in main} == {"driving"}
-    inset = rr.camera_plan(600, cfg, seed=2, weights=cfg.inset_weights)
-    assert {c.group for c in inset} <= {"external", "cycle"} and not any(c.group == "driving" for c in inset)
+    inset = rr.camera_plan(3600, cfg, seed=2, weights=cfg.inset_weights, angles=rr.inset_angles(cfg))
+    assert {c.group for c in inset} == {"external", "cycle", "onboard", "driving"}       # every kind of camera...
+    assert {c.presses for c in inset if c.group == "driving"} == {1, 2, 3}                # ...Hood, Nose, Chase, never the cockpit
+    assert {c.presses for c in inset if c.group == "onboard"} == set(range(1, 11))
+    swapped = RaceRoomSettings(main_weights={"external": 1}, inset_weights={"driving": 1}, inset_angles={"driving": [4]})
+    assert {c.presses for c in rr.camera_plan(300, swapped, weights=swapped.inset_weights, angles=rr.inset_angles(swapped))} == {4}
 
 
 def _marks(start: float, speed: float, n: int = 400):

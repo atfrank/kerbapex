@@ -213,16 +213,29 @@ class Cue:
     presses: int = 1                  # presses of the key, to reach this camera of the group
 
 
-def camera_plan(duration: float, cfg: RaceRoomSettings, seed: int = 1, weights: dict | None = None) -> list[Cue]:
+def inset_angles(cfg: RaceRoomSettings) -> dict[str, list[int]]:
+    """The cameras the box may use, per group: every one but the main picture's own (the cockpit, when the main is the
+    driving group)."""
+    out = {g: list(a) for g, a in (cfg.inset_angles or {}).items()}
+    if (cfg.main_weights or {}).get("driving", 0) > 0:
+        mine = CAMERA_ANGLES.get("driving") or []
+        out["driving"] = [a for a in out.get("driving", [1, 2, 3]) if a not in mine]
+    return out
+
+
+def camera_plan(duration: float, cfg: RaceRoomSettings, seed: int = 1, weights: dict | None = None,
+                angles: dict | None = None) -> list[Cue]:
     """Camera changes across `duration` seconds: weighted groups, shots of about shot_s, never the same group twice in a row
     (unless it is the only one), the opening on an external camera. A group deals out its angles in shuffled rounds, so an
     angle comes back only after all the others of its group were used; a group with a single view (external, chase) cannot
     vary, so it is kept out of the next few shots after each use."""
     rng = random.Random(seed)
-    groups = {g: w for g, w in (weights or cfg.weights).items() if w > 0 and g in CAMERA_KEYS}
+    own = angles or {}                            # a plan's own choice of cameras in a group (the box: see inset_angles)
+    groups = {g: w for g, w in (weights or cfg.weights).items() if w > 0 and g in CAMERA_KEYS and (g not in own or own[g])}
     if not groups:
         raise ValueError("every camera group has weight 0")
-    angles = {g: CAMERA_ANGLES.get(g) or list(range(CAMERA_FIRST.get(g, 1), CAMERA_VARIANTS.get(g, 1) + 1)) for g in groups}
+    angles = {g: list(own[g]) if g in own else
+              CAMERA_ANGLES.get(g) or list(range(CAMERA_FIRST.get(g, 1), CAMERA_VARIANTS.get(g, 1) + 1)) for g in groups}
     bags: dict[str, list[int]] = {g: [] for g in groups}
     last_angle: dict[str, int] = {}
 
@@ -670,7 +683,7 @@ class Recording:
 def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, load: bool = True,
            progress: Callable[[float, str], None] = lambda f, m: None,
            cancelled: Callable[[], bool] = lambda: False, seed: int = 1, out_dir: str | None = None,
-           telemetry=None, live=None, weights: dict | None = None) -> Recording:
+           telemetry=None, live=None, weights: dict | None = None, angles: dict | None = None) -> Recording:
     """Play the replay in real time while OBS records it and the camera groups cycle. `obs` is driverdirector.obs.Obs.
     The game must be at its main menu (or `load=False` and the replay already open and paused at the start).
     A replay loops instead of stopping, so with `telemetry` (raceroom_telemetry.R3EMemory) the recording also ends the
@@ -699,7 +712,7 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
     game.need_front()
     if t0 >= 6:
         _skip(game, t0)                            # the replay is paused, so the skips land exactly
-    plan = camera_plan(length, cfg, seed, weights)
+    plan = camera_plan(length, cfg, seed, weights, angles)
     marks: list = []
     obs.set_scene(cfg.scene)
     time.sleep(1.0)
@@ -887,7 +900,7 @@ def finish(info: ReplayInfo, rec: Recording, cfg: RaceRoomSettings, out_dir: str
     while Path(out).exists():
         out = str(Path(out_dir) / final_name(info, driver).replace(".mp4", f" ({n}).mp4"))
         n += 1
-    extra = {} if inset is None else {"inset": inset.raw, "inset_offset": inset_start, "inset_size": cfg.inset_size, "inset_audio": "driving" in (cfg.inset_weights or {})}
+    extra = {} if inset is None else {"inset": inset.raw, "inset_offset": inset_start, "inset_size": cfg.inset_size, "inset_audio": "driving" in (cfg.inset_weights or {}) and "driving" not in (cfg.main_weights or {})}
     compose.compose_cinematic(rec.raw, out, main_start, dur, None, progress=progress, letterbox=0.0,
                               grade="none", fade_s=cfg.fade_s, title=title_lines(info, driver) if cfg.title_s else (),
                               title_s=cfg.title_s, game_level_db=0.0, **extra)

@@ -148,7 +148,7 @@ def _rr_make(s, info, args: list[str], keep: tuple = ()) -> str:
             game.restart()
             tmem = _open_telemetry()
             inset = rr.record(info, game, obs, cfg, load="--no-load" not in args, telemetry=tmem, progress=say,
-                              seed=2, weights=cfg.inset_weights)
+                              seed=2, weights=cfg.inset_weights, angles=rr.inset_angles(cfg))
             print("recorded:", inset.raw, flush=True)
         if srv:
             srv.stop()
