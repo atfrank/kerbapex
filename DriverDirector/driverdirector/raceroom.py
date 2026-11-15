@@ -563,6 +563,37 @@ class RaceRoomGame:
         cx, cy = max(centres, key=lambda c: c[0])      # the right-most icon of the row: the play arrow
         return (cx - x) / w, (cy - y) / h
 
+    def bar_shown(self) -> bool:
+        """True if the replay bar is on screen. H toggles it and the game does not always take the key, so look instead of
+        counting presses: the bar's ESC key cap is a white box (edges at 0.8201 and 0.8366 across, 0.930 to 0.955 down,
+        measured on a 3440x1440 picture) on the bar's dark strip."""
+        x, y, w, h = self.client_rect()
+        ys = [int(y + h * (0.933 + 0.002 * i)) for i in range(10)]
+        dc = user32.GetDC(None)
+        try:
+            def lit(fx: float) -> float:              # best lit share of the columns around fx (the edge is a few pixels wide)
+                best = 0.0
+                for dx in range(-3, 4):
+                    xx = int(x + w * fx) + dx
+                    n = 0
+                    for yy in ys:
+                        c = gdi32.GetPixel(dc, xx, yy)
+                        n += min(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF) > 170
+                    best = max(best, n / len(ys))
+                return best
+            return lit(0.8201) > 0.7 and lit(0.8366) > 0.7
+        finally:
+            user32.ReleaseDC(None, dc)
+
+    def hide_bar(self) -> bool:
+        """Press H until the replay bar is gone (it is only taken while the replay runs). True when it is gone."""
+        for _ in range(5):
+            if not self.bar_shown():
+                return True
+            self.press("H")
+            time.sleep(1.2)
+        return not self.bar_shown()
+
     def moving(self, gap: float = 1.0) -> bool:
         """True if the picture changes over `gap` seconds. A paused replay is pixel-identical; a running one never is
         (flags, clouds, engines). The replay bar sits below the sampled area."""
@@ -680,7 +711,11 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
         game.start_playing()
         if cfg.hide_ui:                            # H is only taken once the replay runs; the moment with the bar is cut off
             time.sleep(1.5)
-            game.press("H")
+            if hasattr(game, "hide_bar"):
+                if not game.hide_bar():
+                    progress(0.0, "the replay bar would not hide")
+            else:
+                game.press("H")
             time.sleep(1.0)
         game.camera(plan[0])                        # the first press can be lost while the replay loads: say it again once it runs
         t_play = time.monotonic()
@@ -725,7 +760,8 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
             raw = ""
         if cfg.hide_ui:
             try:
-                game.press("H")                     # bring the bar back for whoever uses the game next
+                if not (hasattr(game, "bar_shown") and game.bar_shown()):
+                    game.press("H")                 # bring the bar back for whoever uses the game next
             except GameError:
                 pass
     if not raw and hasattr(obs, "status") and not obs.status().get("dry_run"):
