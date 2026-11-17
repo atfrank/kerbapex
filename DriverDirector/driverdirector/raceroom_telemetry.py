@@ -125,11 +125,17 @@ def decode(buf: bytes) -> TelemetryFrame:
 
 def wrapped(before: TelemetryFrame, after: TelemetryFrame) -> bool:
     """True if the replay jumped back to its start between two frames. A replay never stops at its end, it loops: the
-    leader's completed laps drop to 0 (a skip past the end does the same). Measured on a qualifying replay: 4 -> 0."""
+    leader's completed laps drop to 0 (a skip past the end does the same). Measured on a qualifying replay: 4 -> 0.
+    The same drivers are compared: in an online race the leader can finish and leave the server, which lowers the most
+    laps in the field without any jump (that cut the 2026-11-17 Monza video short on the last lap)."""
     if not before.drivers or not after.drivers:
         return False
-    laps = lambda f: max(d.laps for d in f.drivers)
-    return laps(after) < laps(before)
+    was = {d.name: d.laps for d in before.drivers}
+    both = [(was[d.name], d.laps) for d in after.drivers if d.name in was]
+    if both:
+        back = sum(1 for a, b in both if b < a)
+        return back * 2 > len(both)               # most of the field lost laps at once: the replay started over
+    return max(d.laps for d in after.drivers) == 0 < max(d.laps for d in before.drivers)
 
 
 if sys.platform != "win32":                  # the shared memory only exists on Windows
