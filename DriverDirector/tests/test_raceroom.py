@@ -181,3 +181,33 @@ def test_the_leaderboard_order_keeps_the_finishers_in_finishing_order():
     tf = TelemetryFrame("T", "L", [d("Winner", 1, 10, 50.0, 1), d("Second", 2, 10, 900.0, 1), d("Third", 3, 9, 3000.0, 0),
                                    d("Fourth", 4, 9, 3100.0, 0)])
     assert [x.name for x in on_track_order(tf)] == ["Winner", "Second", "Fourth", "Third"]
+
+
+def test_a_run_sets_full_screen_and_keeps_the_rest():
+    xml = (b'<?xml version="1.0"?>\n<root>\n  <screenWidth type="uint32">1280</screenWidth>\n'
+           b'  <screenHeight type="uint32">720</screenHeight>\n  <screenRefreshRate type="int32">165</screenRefreshRate>\n'
+           b'  <windowMode type="int32">0</windowMode>\n  <monitor type="int32">0</monitor>\n</root>\n')
+    out = rr.RaceRoomGame.video_graphics(xml, 2, 3440, 1440).decode()
+    assert '<windowMode type="int32">2</windowMode>' in out
+    assert '<screenWidth type="uint32">3440</screenWidth>' in out and '<screenHeight type="uint32">1440</screenHeight>' in out
+    assert '<screenRefreshRate type="int32">165</screenRefreshRate>' in out and '<monitor type="int32">0</monitor>' in out
+
+
+def test_the_users_display_settings_come_back(tmp_path, monkeypatch):
+    f = tmp_path / "graphics_options.xml"
+    f.write_bytes(b'<root><windowMode type="int32">0</windowMode></root>')
+    monkeypatch.setattr(rr.RaceRoomGame, "_gfx_file", staticmethod(lambda: f))
+    monkeypatch.setattr(rr.RaceRoomGame, "GFX_BACKUP", tmp_path / "backup.xml")
+    monkeypatch.setattr(rr.RaceRoomGame, "_gfx_keep", None)
+    g = rr.RaceRoomGame()
+    g._keep_graphics()
+    g._video_graphics()
+    assert b">2<" in f.read_bytes() and (tmp_path / "backup.xml").exists()
+    g._restore_graphics()
+    assert f.read_bytes() == b'<root><windowMode type="int32">0</windowMode></root>' and not (tmp_path / "backup.xml").exists()
+    # a run cut off mid-way: the next one takes the user's copy from the backup, not the full-screen file
+    monkeypatch.setattr(rr.RaceRoomGame, "_gfx_keep", None)
+    (tmp_path / "backup.xml").write_bytes(b"user")
+    f.write_bytes(b"video")
+    g._keep_graphics()
+    assert rr.RaceRoomGame._gfx_keep == b"user"

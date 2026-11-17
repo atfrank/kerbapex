@@ -118,7 +118,7 @@ def _rr_make(s, info, args: list[str], keep: tuple = ()) -> str:
     if "--keep-obs" not in args:                      # an OBS that had a recording cut short can hang on the next start
         print("starting a fresh OBS", flush=True)
         obs.fresh()
-    game = rr.RaceRoomGame(cfg.process)
+    game = rr.RaceRoomGame(cfg.process, cfg.window_mode)
     srv = live = None
     url = ""
     if cfg.overlay and "--no-overlay" not in args:   # the leaderboard: the LMU overlay page, fed from the telemetry

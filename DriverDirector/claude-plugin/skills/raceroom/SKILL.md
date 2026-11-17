@@ -28,7 +28,7 @@ dd raceroom make "<replay name>" --restart
   - It **deletes the raw recordings** when it ends (only finished videos are kept); `--keep-raw` keeps them.
   - It **starts a fresh OBS** each time (`--keep-obs` skips that): an OBS that had a recording cut short can hang on the next start, and stopping a recording that never began crashes it.
   - It **gives up when OBS stops recording** (`RecordingLost`) instead of playing the replay to the end, and it waits for the game's telemetry and reloads the overlay page (else no leaderboard, or an unstyled one).
-  - It puts the user's own `graphics_options.xml` back after the game is killed (a killed RaceRoom can rewrite it as 1024x768). **Never change the user's display settings.**
+  - The menu clicks are measured on a full-screen game, and the user may play windowed. So each run keeps the user's `graphics_options.xml` (also copied to `StintRadioData\video_runs\graphics_options.user.xml`), starts the game in `raceroom.window_mode` (2) at the screen's full size, and puts the user's file back when it quits the game. A killed RaceRoom can also rewrite it as 1024x768; the same restore covers that. Never change the user's display settings in any other way. After a failed run, check the file matches the user's copy.
 - Run it in the background and follow the output; it prints `video: <path>` at the end. It can only be checked by looking: take frames with ffmpeg (`-ss` before `-i` so it is fast) at several times and look at them. Check the replay moves (the picture is not the same grid at minute 5 and 10), the overlay shows names and gaps, and the title card is there.
 
 ## 3. Upload (only on the user's say)

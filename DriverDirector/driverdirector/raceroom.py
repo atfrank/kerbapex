@@ -320,8 +320,9 @@ class RaceRoomGame:
     SEARCH = (0.509, 0.083)                       # the replay list's search box
     FIRST_PLAY = (0.199, 0.2023)                   # play arrow of the first row (measured 2026-11-03 after a game update moved it left)
 
-    def __init__(self, process: str = "RRRE64.exe"):
+    def __init__(self, process: str = "RRRE64.exe", window_mode: int | None = 2):
         self.process = process
+        self.window_mode = window_mode               # the display mode the menu positions were measured in; None: leave as is
         self.hwnd = None
         self.driving_at: Optional[int] = None         # the driving camera the game shows now; None when another group is on
         self.group_at: Optional[str] = None           # the camera group last switched to (None: the game's own start camera)
@@ -465,6 +466,7 @@ class RaceRoomGame:
         self.hwnd = None
 
     _gfx_keep: Optional[bytes] = None
+    GFX_BACKUP = Path.home() / "StintRadioData" / "video_runs" / "graphics_options.user.xml"
 
     @staticmethod
     def _gfx_file() -> Optional[Path]:
@@ -475,21 +477,52 @@ class RaceRoomGame:
         return None
 
     def _keep_graphics(self) -> None:
-        """Remember the user's display settings (the first time, before the game is closed): they are never changed on purpose."""
+        """Remember the user's display settings, the first time, before anything is changed. A copy is also kept on disk
+        until the run puts them back: a run that was cut off left the game set for videos, and the next run restores the
+        user's own copy from there."""
         f = self._gfx_file()
-        if f is not None and RaceRoomGame._gfx_keep is None:
-            try:
+        if f is None or RaceRoomGame._gfx_keep is not None:
+            return
+        try:
+            if self.GFX_BACKUP.exists():
+                RaceRoomGame._gfx_keep = self.GFX_BACKUP.read_bytes()
+            else:
                 RaceRoomGame._gfx_keep = f.read_bytes()
-            except OSError:
-                pass
+                self.GFX_BACKUP.parent.mkdir(parents=True, exist_ok=True)
+                self.GFX_BACKUP.write_bytes(RaceRoomGame._gfx_keep)
+        except OSError:
+            pass
 
     def _restore_graphics(self) -> None:
-        """A killed game can write its video settings back as 1024x768 (the menu then comes up stretched and ignores clicks).
-        If the file no longer matches what the user had, put the user's own copy back while the game is closed."""
+        """Put the user's own display settings back while the game is closed (a killed game can also write them back as
+        1024x768, and the run itself sets full screen). The copy on disk goes once they are back."""
         f, keep = self._gfx_file(), RaceRoomGame._gfx_keep
         try:
-            if f is not None and keep is not None and f.read_bytes() != keep:
-                f.write_bytes(keep)
+            if f is not None and keep is not None:
+                if f.read_bytes() != keep:
+                    f.write_bytes(keep)
+                self.GFX_BACKUP.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    @staticmethod
+    def video_graphics(xml: bytes, mode: int, width: int, height: int) -> bytes:
+        """The user's settings with the display set the way the runs need it: `mode` at the full screen size (the menu
+        positions are measured on a full-screen game). Everything else stays the user's."""
+        text = xml.decode("utf-8", "replace")
+        for tag, val in (("windowMode", mode), ("screenWidth", width), ("screenHeight", height)):
+            text = re.sub(rf"(<{tag}\b[^>]*>)[^<]*(</{tag}>)", rf"\g<1>{val}\g<2>", text)
+        return text.encode("utf-8")
+
+    def _video_graphics(self) -> None:
+        """Before the game starts for a run: full screen at the monitor's size. `quit` puts the user's settings back."""
+        f, keep = self._gfx_file(), RaceRoomGame._gfx_keep
+        if self.window_mode is None or f is None or keep is None:
+            return
+        try:
+            w, h = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+            if w >= 800 and h >= 600:
+                f.write_bytes(self.video_graphics(keep, self.window_mode, w, h))
         except OSError:
             pass
 
@@ -501,7 +534,7 @@ class RaceRoomGame:
         if self.running():
             os.system(f'taskkill /IM {self.process} /F >nul 2>&1')
             time.sleep(6)
-        self._restore_graphics()
+        self._video_graphics()                       # the user's copy is kept; full screen for the run (quit restores it)
         self.hwnd = None
         t_end = time.monotonic() + 240
         t_ask = 0.0

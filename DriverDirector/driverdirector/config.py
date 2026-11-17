@@ -204,6 +204,7 @@ class RaceRoomSettings(BaseModel):
     """The RaceRoom Racing Experience mode: a broadcast-style video of a replay (cameras cycled with the replay's own keys,
     no live race data), made without commentary."""
     process: str = "RRRE64.exe"
+    window_mode: int | None = 2        # the game's display mode during a run (full screen); the user's own is put back after
     driver: str = ""                   # the video is about this driver (a race replay's header lists the whole grid)
     scene: str = "RaceRoom"                       # OBS scene with a game capture of the RaceRoom window
     capture_source: str = "RaceRoom Capture"
