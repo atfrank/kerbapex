@@ -140,3 +140,19 @@ def test_kerbapex_overlay_box_sits_in_its_corner():
     assert g["w"] == 825 and g["h"] == 541 and g["alignment"] == 10 and g["x"] > 3300 and g["y"] > 1300
     t = rr.kerbapex_layout(1920, 1080, 0.2, "top-left")
     assert t["alignment"] == 5 and t["x"] < 100 and t["y"] < 100
+
+
+def test_race_day_counts_from_the_week_start():
+    from pathlib import Path
+    from driverdirector.config import RaceRoomSettings, YouTubeSettings
+    cfg = RaceRoomSettings(week_start="2026-11-16", driver="A B")
+    mk = lambda name: rr.ReplayInfo(path=Path(name + ".Vcr"), name=name, track="Circuit Zandvoort", session="Race", car="X")
+    assert rr.race_day(mk("2026-11-16 Zandvoort_1"), cfg)[:2] == (1, 1)
+    assert rr.race_day(mk("2026-11-22 Zandvoort_1"), cfg)[:2] == (7, 1)
+    assert rr.race_day(mk("2026-11-23 Zandvoort_1"), cfg)[:2] == (1, 2)
+    assert rr.race_day(mk("Zandvoort_1"), cfg) == (0, 0, "")
+    d = rr.draft(mk("2026-11-18 Zandvoort_1"), cfg, YouTubeSettings())
+    assert "| Race Day 3 |" in d["title"] and "Race day 3 of this week's tracks, Wednesday 18 November 2026." in d["description"]
+    long = rr.draft(rr.ReplayInfo(path=Path("x.Vcr"), name="2026-11-16 x", track="Circuit de Spa-Francorchamps - Modern Grand Prix " * 2,
+                                  session="Race", car="X"), cfg, YouTubeSettings())
+    assert len(long["title"]) <= 100 and "Racing Experience" not in long["title"]

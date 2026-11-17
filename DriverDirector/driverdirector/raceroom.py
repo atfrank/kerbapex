@@ -907,6 +907,18 @@ def finish(info: ReplayInfo, rec: Recording, cfg: RaceRoomSettings, out_dir: str
     return out
 
 
+def race_day(info: ReplayInfo, cfg: RaceRoomSettings) -> tuple[int, int, str]:
+    """(race day 1 to 7, week number, "Monday 16 November 2026") of a replay, counted from the settings' `week_start`
+    (the day the weekly tracks changed). (0, 0, "") when the replay has no date."""
+    from datetime import date
+    try:
+        day = date.fromisoformat(info.date or info.name[:10])
+        n = (day - date.fromisoformat(cfg.week_start)).days
+    except ValueError:
+        return 0, 0, ""
+    return n % 7 + 1, n // 7 + 1, f"{day:%A} {day.day} {day:%B %Y}"
+
+
 def draft(info: ReplayInfo, cfg: RaceRoomSettings, yt, report: SessionReport | None = None, driver: str = "",
           length: float = 0.0) -> dict:
     """YouTube title, description and tags for the finished video (`yt` is the YouTubeSettings)."""
@@ -914,6 +926,9 @@ def draft(info: ReplayInfo, cfg: RaceRoomSettings, yt, report: SessionReport | N
     who = driver or cfg.driver or info.driver or "Driver"
     session = info.session or "session"
     facts = []
+    day, week, when = race_day(info, cfg)
+    if day:
+        facts.append(f"Race day {day} of this week's tracks, {when}.")
     if info.finish > 0 and session.lower() == "race":
         facts.append(f"Finished P{info.finish}" + (f" of {info.players}" if info.players > 1 else "") + ".")
     me = report.driver(who) if report else None
@@ -928,7 +943,10 @@ def draft(info: ReplayInfo, cfg: RaceRoomSettings, yt, report: SessionReport | N
     facts.append(f"Car: {info.car}.")
     d = youtube.draft_metadata(yt, who, info.track, session, [], length, " ".join(facts), music=False, voice=False,
                                game="RaceRoom Racing Experience")
-    d["title"] = cfg.title_template.format(driver=who, track=info.track, session=session)[:100]
+    title = cfg.title_template.format(driver=who, track=info.track, session=session, day=day, week=week, date=when)
+    if len(title) > 100:                              # YouTube's limit: the game's name gives way first
+        title = title.replace("RaceRoom Racing Experience", "RaceRoom")
+    d["title"] = title[:100]
     d["tags"] = list(cfg.tags)
     return d
 

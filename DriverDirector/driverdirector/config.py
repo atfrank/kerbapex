@@ -229,7 +229,9 @@ class RaceRoomSettings(BaseModel):
     fade_s: float = 1.5                           # fade from and to black
     t_start: float = 0.0                          # replay seconds to skip at the start
     t_end: float | None = None                    # replay second to stop at (None = the whole replay)
-    title_template: str = "{driver} | {track} {session} | RaceRoom Racing Experience"
+    # {day} is the race day of the week (1 to 7) counted from `week_start`; {week} counts the weeks since then.
+    title_template: str = "{driver} | {track} {session} | Race Day {day} | RaceRoom Racing Experience"
+    week_start: str = "2026-11-16"     # a day the weekly tracks changed (race day 1); every 7th day after is day 1 again
     tags: list[str] = ["RaceRoom", "RaceRoom Racing Experience", "R3E", "sim racing", "replay"]
     # The leaderboard and stats overlay (the LMU overlay page, fed from RaceRoom's telemetry while the replay plays).
     overlay: bool = True
