@@ -156,3 +156,28 @@ def test_race_day_counts_from_the_week_start():
     long = rr.draft(rr.ReplayInfo(path=Path("x.Vcr"), name="2026-11-16 x", track="Circuit de Spa-Francorchamps - Modern Grand Prix " * 2,
                                   session="Race", car="X"), cfg, YouTubeSettings())
     assert len(long["title"]) <= 100 and "Racing Experience" not in long["title"]
+
+
+def test_align_ignores_the_standing_grid():
+    # both passes sit on the grid (progress 0) for a while, then run; the first pass waited 40 s there, the second 10 s
+    grid1 = [(5.0 + i * 0.25, 0.0) for i in range(160)]
+    run1 = [(45.0 + i * 0.25, i * 0.25 * 0.1) for i in range(1, 800)]
+    grid2 = [(6.0 + i * 0.25, 0.0) for i in range(40)]
+    run2 = [(16.0 + i * 0.25, i * 0.25 * 0.1) for i in range(1, 800)]
+    main = rr.Recording("a.mkv", offset=5.0, duration=240.0, plan=[], marks=grid1 + run1)
+    inset = rr.Recording("b.mkv", offset=6.0, duration=210.0, plan=[], marks=grid2 + run2)
+    main_start, inset_start, dur = rr.align(main, inset)
+    # the race starts at main raw 45 and inset raw 16: the inset runs 29 s ahead of the main file
+    assert abs((inset_start - main_start) - (16.0 - 45.0)) < 0.3
+
+
+def test_the_leaderboard_order_keeps_the_finishers_in_finishing_order():
+    from driverdirector.raceroom_overlay import on_track_order
+    from driverdirector.raceroom_telemetry import DriverTelemetry, TelemetryFrame
+
+    def d(name, place, laps, dist, status):
+        return DriverTelemetry(0, name, place, place, dist, 0.1, 0, 0, 0, 1, laps, True, [-1] * 3, [-1] * 3, 0, 0, False,
+                               0, 30.0, 0, status)
+    tf = TelemetryFrame("T", "L", [d("Winner", 1, 10, 50.0, 1), d("Second", 2, 10, 900.0, 1), d("Third", 3, 9, 3000.0, 0),
+                                   d("Fourth", 4, 9, 3100.0, 0)])
+    assert [x.name for x in on_track_order(tf)] == ["Winner", "Second", "Fourth", "Third"]

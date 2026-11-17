@@ -4,7 +4,7 @@ from driverdirector.raceroom_telemetry import DriverTelemetry, TelemetryFrame
 
 
 def car(i, name, place, laps=0, kmh=150.0, front=2.0, behind=2.0, status=0, best=-1.0):
-    return DriverTelemetry(i, name, place, place, 100.0, 0.1, 0, 0, 0, 1, laps, True, [-1, -1, -1], [-1, -1, best],
+    return DriverTelemetry(i, name, place, place, 1000.0 - 10 * place, 0.1, 0, 0, 0, 1, laps, True, [-1, -1, -1], [-1, -1, best],
                            front, behind, False, 0, kmh / 3.6, 0, status)
 
 
@@ -19,7 +19,7 @@ def race():
         best = 95.0 if t >= 220 else -1.0
         front = 0.6 if 150 <= t < 200 else 2.5
         me = car(0, "Sam Driver", me_place, laps, kmh, front, 3.0, status, best)
-        a = car(1, "Alex Fast", 1, laps, kmh)
+        a = car(1, "Alex Fast", 1, laps, kmh, status=status)
         b = car(2, "Bo Other", 2 if t < 60 else 3, laps, kmh)
         log.append((t + 5.0, TelemetryFrame("T", "L", sorted([me, a, b], key=lambda d: d.place))))
     return log

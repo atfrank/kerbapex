@@ -31,6 +31,7 @@ class DryRunObs:
     def start_record(self, directory=None): self.log.append(("start", directory))
 
     def stop_record(self) -> str: self.log.append(("stop",)); return ""
+    def record_elapsed(self) -> float: return 0.0
     def status(self) -> dict: return {"connected": False, "recording": False, "dry_run": True}
 
     def refresh_overlay(self, name="DriverDirector Overlay"): self.log.append(("refresh",))
@@ -125,6 +126,10 @@ class Obs:
 
     def stop_record(self) -> str:
         return self._req().stop_record().output_path
+
+    def record_elapsed(self) -> float:
+        """Seconds of the file being recorded, by OBS's own count: where its time 0 was."""
+        return float(self._req().get_record_status().output_duration) / 1000.0
 
     def set_capture_crop(self, scene: str, source: str, top: float = 0.0, bottom: float = 0.0,
                          left: float = 0.0, right: float = 0.0) -> dict:

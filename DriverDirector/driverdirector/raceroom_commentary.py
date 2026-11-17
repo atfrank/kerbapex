@@ -46,9 +46,15 @@ def _first(name: str) -> str:
 def build_scenes(log: Sequence[tuple[float, object]], driver: str, video_start: float, video_len: float, *,
                  track: str, car: str, field: int = 0, day_text: str = "") -> list[cm.Scene]:
     """The scenes of the finished video. `video_start` is the raw-recording second the video begins at."""
+    from dataclasses import replace
+    from .raceroom_overlay import on_track_order
     pts = []
     for raw_t, fr in log:
         t = raw_t - video_start
+        me0_ = fr.by_name(driver) if driver else None
+        if me0_ is not None and me0_.laps >= 1:     # the leaderboard's order (the game's place lags at the timing lines);
+            fr = type(fr)(fr.track, fr.layout,      # on the first lap the grid can straddle the line, so the game's then
+                          [replace(d, place=i + 1) for i, d in enumerate(on_track_order(fr))])
         me = fr.by_name(driver) if driver else None
         if me is not None and 0.0 <= t <= video_len:
             pts.append((t, fr, me))

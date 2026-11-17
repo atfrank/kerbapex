@@ -722,6 +722,10 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
     time.sleep(1.0)
     obs.start_record(out_dir)
     rec_t = time.monotonic()
+    try:                                       # the file began before the check that saw its first bytes (up to seconds):
+        rec_t -= max(0.0, float(obs.record_elapsed()))   # OBS's own count puts time 0 where the file's is
+    except Exception:
+        pass
     try:
         time.sleep(1.5)
         game.camera(plan[0])
@@ -822,7 +826,8 @@ def _focus_progress(frame, driver: str) -> Optional[float]:
 def align(main: Recording, inset: Recording, anchor: float = 30.0) -> tuple[float, float, float]:
     """Where to cut two recordings of the same replay so they show the same moment: (start in the main raw file, start in the
     inset raw file, seconds to use). Each pass starts playing a second or two off the other, so the driver's progress marks
-    tell how far: the inset time at which the driver reached where the main picture is `anchor` seconds in."""
+    tell how far. Every moment the car is moving is matched (the grid and pit stops, where progress stands still, cannot be
+    placed) and the median shift is used: one moment alone can fall on the standing grid and miss by minutes."""
     start1, start2 = main.offset, inset.offset
     dur = min(main.duration, inset.duration)
     end1, end2 = main.offset + main.duration, inset.offset + inset.duration
@@ -830,19 +835,29 @@ def align(main: Recording, inset: Recording, anchor: float = 30.0) -> tuple[floa
     m2 = [m for m in inset.marks if m[0] <= end2]
     if len(m1) < 10 or len(m2) < 10:
         return start1, start2, dur
-    a1 = start1 + min(anchor, main.duration / 2)
-    p1 = [p for _, p in m1]
-    j = max(1, bisect.bisect_left([t for t, _ in m1], a1))
-    j = min(j, len(m1) - 1)
-    (t0, q0), (t1, q1) = m1[j - 1], m1[j]
-    target = q0 + (q1 - q0) * ((a1 - t0) / (t1 - t0) if t1 > t0 else 0.0)
     ps = [p for _, p in m2]
-    if not ps[0] <= target <= ps[-1] or any(b < a - 0.5 for a, b in zip(ps, ps[1:])):
-        return start1, start2, dur                 # not usable (a restart in the middle, the driver not found)
-    k = max(1, min(bisect.bisect_left(ps, target), len(m2) - 1))
-    (u0, r0), (u1, r1) = m2[k - 1], m2[k]
-    a2 = u0 + (u1 - u0) * ((target - r0) / (r1 - r0) if r1 > r0 else 0.0)
-    ideal = a2 - (a1 - start1)                     # the inset's raw time that matches the main picture's first moment
+    if any(b < a - 0.5 for a, b in zip(ps, ps[1:])):
+        return start1, start2, dur                 # not usable (a restart in the middle)
+    ts = [t for t, _ in m2]
+    lo = max(m1[0][1], ps[0]) + 0.05               # past where both passes stood still at the start
+    hi = min(m1[-1][1], ps[-1])
+    shifts = []
+    for (ta, pa), (tb, pb) in zip(m1, m1[1:]):
+        if not lo < pa < hi or pb - pa <= 1e-4 * (tb - ta + 1e-9):
+            continue                               # standing still here: no single moment matches
+        k = bisect.bisect_left(ps, pa)
+        if not 0 < k < len(ps):
+            continue
+        r0, r1 = ps[k - 1], ps[k]
+        if r1 - r0 <= 1e-6:
+            continue
+        u = ts[k - 1] + (ts[k] - ts[k - 1]) * (pa - r0) / (r1 - r0)
+        shifts.append(u - ta)
+    if len(shifts) < 5:
+        return start1, start2, dur
+    shifts.sort()
+    d = shifts[len(shifts) // 2]                   # inset raw time = main raw time + d, for the same replay moment
+    ideal = start1 + d
     shift = max(0.0, start2 - ideal)               # the inset has nothing before it played: start the main picture later
     inset_start, main_start = ideal + shift, start1 + shift
     return main_start, inset_start, max(10.0, min(end1 - main_start, end2 - inset_start))

@@ -77,11 +77,17 @@ class LiveTimeline:
         return gap if other_progress < me_progress else -gap
 
 
+def on_track_order(tf: TelemetryFrame) -> list:
+    """The drivers in race order: laps, then distance round the lap. Drivers who took the flag keep their finishing order
+    (the game's place, right at the line), not where they roll to on the slowing-down lap."""
+    return sorted(tf.drivers, key=lambda d: (-d.laps, 0, d.place, 0.0) if d.finish_status >= 1 else (-d.laps, 1, 0, -d.lap_distance))
+
+
 def to_frame(tf: TelemetryFrame, t: float) -> Frame:
     """The telemetry as the cars of the LMU data model. Positions follow the order on track (laps, then distance): the
     game's own place counter lags at the timing lines."""
     length = track_length(tf)
-    ranked = sorted(tf.drivers, key=lambda d: (-d.laps, -d.lap_distance))
+    ranked = on_track_order(tf)
     cars = [Car(id=d.index, driver=d.name, number=str(d.car_number or ""), car_class="", place=i + 1, class_place=i + 1,
                 laps=d.laps, lap_dist=d.lap_distance, speed=d.speed, in_pits=d.pit_lane, best_lap=d.best_lap,
                 last_lap=d.last_lap) for i, d in enumerate(ranked)]
