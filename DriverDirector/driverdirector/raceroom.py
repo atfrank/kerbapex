@@ -678,6 +678,7 @@ class Recording:
     duration: float                   # seconds of replay recorded
     plan: list[Cue]
     marks: list = field(default_factory=list)   # (seconds into the raw file, the driver's race progress): lines two passes up
+    log: list = field(default_factory=list)     # (seconds into the raw file, TelemetryFrame) once a second: the commentary's facts
 
 
 def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, load: bool = True,
@@ -695,6 +696,8 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
     length = end - t0
     if length < 10:
         raise ValueError("nothing to record: the range is shorter than 10 seconds")
+    if telemetry is not None and not cfg.t_end:    # the header's length ends on the last lap: play on to the finish
+        length += cfg.overrun_s
     if load:
         progress(0.0, f"loading {info.name}")
         game.load_replay(info.name)
@@ -714,6 +717,7 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
         _skip(game, t0)                            # the replay is paused, so the skips land exactly
     plan = camera_plan(length, cfg, seed, weights, angles)
     marks: list = []
+    log: list = []
     obs.set_scene(cfg.scene)
     time.sleep(1.0)
     obs.start_record(out_dir)
@@ -733,7 +737,8 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
         game.camera(plan[0])                        # the first press can be lost while the replay loads: say it again once it runs
         t_play = time.monotonic()
         offset = t_play - rec_t
-        state = {"frame": telemetry.read() if telemetry else None, "wrap": None, "obs_at": time.monotonic()}
+        state = {"frame": telemetry.read() if telemetry else None, "wrap": None, "obs_at": time.monotonic(),
+                 "logged": 0.0, "finished": None}
 
         def wrapped() -> bool:
             if time.monotonic() - state["obs_at"] > 10.0:          # OBS died or stopped (full disk, crash): do not play on for nothing
@@ -748,6 +753,17 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
                 state["wrap"] = time.monotonic()
                 return True
             state["frame"] = frame
+            now = time.monotonic()
+            if now - state["logged"] >= 1.0:
+                state["logged"] = now
+                log.append((now - rec_t, frame))
+            me = frame.by_name(cfg.driver) if cfg.driver else None
+            if me is not None and me.finish_status >= 1 and me.laps >= 1 and state["finished"] is None:
+                state["finished"] = now                # crossed the line (or out): a little more, then stop
+                progress(min(0.99, (now - t_play) / length), "the driver has finished")
+            if state["finished"] is not None and now - state["finished"] >= cfg.after_finish_s and not cfg.t_end:
+                state["wrap"] = now
+                return True
             p = _focus_progress(frame, cfg.driver)
             if p is not None:
                 marks.append((time.monotonic() - rec_t, p))
@@ -780,7 +796,7 @@ def record(info: ReplayInfo, game: RaceRoomGame, obs, cfg: RaceRoomSettings, loa
     if not raw and hasattr(obs, "status") and not obs.status().get("dry_run"):
         raise RecordingLost("OBS did not keep the recording (it was not recording when the replay ended)")
     progress(1.0, "recorded")
-    return Recording(raw, offset, length, plan, marks)
+    return Recording(raw, offset, length, plan, marks, log)
 
 
 def _wait_for(check, seconds: float) -> bool:
@@ -920,8 +936,9 @@ def race_day(info: ReplayInfo, cfg: RaceRoomSettings) -> tuple[int, int, str]:
 
 
 def draft(info: ReplayInfo, cfg: RaceRoomSettings, yt, report: SessionReport | None = None, driver: str = "",
-          length: float = 0.0) -> dict:
-    """YouTube title, description and tags for the finished video (`yt` is the YouTubeSettings)."""
+          length: float = 0.0, voice: bool = False) -> dict:
+    """YouTube title, description and tags for the finished video (`yt` is the YouTubeSettings). `voice`: it has the
+    AI commentary (said in the description)."""
     from . import youtube
     who = driver or cfg.driver or info.driver or "Driver"
     session = info.session or "session"
@@ -941,7 +958,7 @@ def draft(info: ReplayInfo, cfg: RaceRoomSettings, yt, report: SessionReport | N
         if bits:
             facts.append("Conditions: " + ", ".join(bits) + ".")
     facts.append(f"Car: {info.car}.")
-    d = youtube.draft_metadata(yt, who, info.track, session, [], length, " ".join(facts), music=False, voice=False,
+    d = youtube.draft_metadata(yt, who, info.track, session, [], length, " ".join(facts), music=False, voice=voice,
                                game="RaceRoom Racing Experience")
     title = cfg.title_template.format(driver=who, track=info.track, session=session, day=day, week=week, date=when)
     if len(title) > 100:                              # YouTube's limit: the game's name gives way first

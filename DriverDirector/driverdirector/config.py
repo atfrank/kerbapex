@@ -229,6 +229,14 @@ class RaceRoomSettings(BaseModel):
     fade_s: float = 1.5                           # fade from and to black
     t_start: float = 0.0                          # replay seconds to skip at the start
     t_end: float | None = None                    # replay second to stop at (None = the whole replay)
+    # A race replay's header length ends before the driver crosses the line (2026-11-16: every video stopped on the last
+    # lap). So a whole replay plays on past it, until the driver has finished (telemetry) plus `after_finish_s`, the replay
+    # wraps to its start, or `overrun_s` more seconds have gone by.
+    overrun_s: float = 360.0
+    after_finish_s: float = 20.0
+    # Live race commentary written from the telemetry of the first pass (Claude) and voiced after the game is closed.
+    commentary: bool = True
+    commentary_engine: str = "chatterbox"         # the voice engine for these videos (the user asked for Chatterbox)
     # {day} is the race day of the week (1 to 7) counted from `week_start`; {week} counts the weeks since then.
     title_template: str = "{driver} | {track} {session} | Race Day {day} | RaceRoom Racing Experience"
     week_start: str = "2026-11-16"     # a day the weekly tracks changed (race day 1); every 7th day after is day 1 again

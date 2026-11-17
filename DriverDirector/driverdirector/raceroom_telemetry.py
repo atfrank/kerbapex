@@ -43,6 +43,7 @@ class DriverTelemetry:
     pit_stops: int
     speed: float                        # m/s
     car_number: int = 0                 # 0 when not known
+    finish_status: int = -1             # -1 unknown, 0 racing, 1 finished, 2 DNF, 3 DNQ, 4 DSQ (the game's own codes)
 
     @property
     def kmh(self) -> float:
@@ -114,9 +115,10 @@ def decode(buf: bytes) -> TelemetryFrame:
         pit, in_pit, stops = struct.unpack_from("<3i", b, 224)
         speed = struct.unpack_from("<f", b, 256)[0]
         number = struct.unpack_from("<i", b, 68)[0]
+        status = struct.unpack_from("<i", b, 132)[0]
         frame.drivers.append(DriverTelemetry(i, name, place, place_class, dist, frac, x, y, z, sector, laps, bool(valid),
                                               prev, best, front, behind, bool(in_pit), stops, speed,
-                                              number if 0 < number < 1000 else 0))
+                                              number if 0 < number < 1000 else 0, status if -1 <= status <= 6 else -1))
     frame.drivers.sort(key=lambda d: d.place if d.place > 0 else 999)
     return frame
 

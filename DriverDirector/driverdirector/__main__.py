@@ -90,6 +90,14 @@ def _rr_upload(s, video: str, d: dict, privacy: str) -> dict:
     return res
 
 
+VOICED: set[str] = set()                              # videos that got their commentary
+
+
+def _commentary_dir(video: str) -> Path:
+    """Where a video's commentary scenes, script and voice are kept."""
+    return Path.home() / "StintRadioData" / "video_runs" / "commentary" / Path(video).stem
+
+
 def _rr_make(s, info, args: list[str], keep: tuple = ()) -> str:
     """Make the video of one replay: play it in the game (once, or twice for the box of other views), record it with OBS,
     cut it. Only the finished video is kept. Returns its path."""
@@ -120,6 +128,7 @@ def _rr_make(s, info, args: list[str], keep: tuple = ()) -> str:
         url = srv.url(*obs._canvas(), cfg.overlay_zoom)
         live = LiveOverlay(cfg.driver, srv.push)
     rec = inset = None
+    video = ""
     try:
         rr.ensure_scene(obs, cfg, url)
         if url:                                       # reload the page now the server is up (else its stylesheet may be missing)
@@ -155,7 +164,13 @@ def _rr_make(s, info, args: list[str], keep: tuple = ()) -> str:
             srv = None
         video = rr.finish(info, rec, cfg, out, progress=lambda f, m="": print(f"finish {f:4.0%}", flush=True), inset=inset)
         print("video:", video, flush=True)
-        return video
+        scenes = []
+        if cfg.commentary and "--no-commentary" not in args and rec.log:   # facts now, while the raw files are known
+            from . import raceroom_commentary as rc
+            start, _, length = rr.align(rec, inset) if inset else (rec.offset, 0.0, rec.duration)
+            day, _, when = rr.race_day(info, cfg)
+            scenes = rc.build_scenes(rec.log, cfg.driver, start, length, track=info.track, car=info.car,
+                                     field=info.players, day_text=f"Race day {day} of this week's tracks." if day else "")
     finally:
         if srv:
             srv.stop()
@@ -167,6 +182,19 @@ def _rr_make(s, info, args: list[str], keep: tuple = ()) -> str:
                 game.quit()
             except Exception:
                 pass
+    if scenes:                                        # voiced once the game is closed (Chatterbox needs the memory)
+        from . import raceroom_commentary as rc
+        work = _commentary_dir(video)
+        rc.save_scenes(video, scenes, work)
+        try:
+            if rc.add_commentary(video, scenes, s.commentary, cfg.commentary_engine, work,
+                                 say=lambda m: print(m, flush=True)):
+                VOICED.add(video)
+                print("commentary: done", flush=True)
+        except Exception as e:                        # never lose a finished video to the commentary
+            print(f"COMMENTARY FAILED: {type(e).__name__}: {str(e)[-400:]}", flush=True)
+            print(f"the scenes are kept: write lines.json next to {work / 'scenes.json'}, then raceroom voice", flush=True)
+    return video
 
 
 def _rr_last(s, args: list[str]) -> int:
@@ -207,7 +235,7 @@ def _rr_last(s, args: list[str]) -> int:
             return 1
         videos.append(video)
         if up and not join:
-            d = rr.draft(r, s.raceroom, s.youtube, rr.find_report(r), length=_video_length(video))
+            d = rr.draft(r, s.raceroom, s.youtube, rr.find_report(r), length=_video_length(video), voice=video in VOICED)
             links.append(_rr_upload(s, video, d, privacy).get("url", ""))
     if join and len(videos) > 1:
         lengths = [_video_length(v) for v in videos]
@@ -263,7 +291,8 @@ def cmd_raceroom(args: list[str]) -> int:
         privacy = args[args.index("--privacy") + 1] if "--privacy" in args else "private"
         length = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", video],
                                       capture_output=True, text=True, check=True).stdout.strip() or 0)
-        d = rr.draft(info, s.raceroom, s.youtube, rr.find_report(info), length=length)
+        voiced = (_commentary_dir(video) / "script.json").is_file()
+        d = rr.draft(info, s.raceroom, s.youtube, rr.find_report(info), length=length, voice=voiced)
         shown = [0.0]
 
         def prog(done, total):
@@ -272,6 +301,15 @@ def cmd_raceroom(args: list[str]) -> int:
                 print(f"uploaded {done / max(total, 1):.0%}", flush=True)
         res = youtube.upload(s.youtube, video, d["title"], d["description"], privacy=privacy, tags=d["tags"], progress=prog)
         print(json.dumps({"title": d["title"], **res}, indent=2))
+        return 0
+    if cmd == "voice":                                # voice VIDEO: the commentary from a script written by hand (lines.json)
+        from . import raceroom_commentary as rc
+        work = _commentary_dir(args[1])
+        video, scenes = rc.load_scenes(work)
+        lines = json.loads((work / "lines.json").read_text(encoding="utf-8"))
+        rc.add_commentary(video, scenes, s.commentary, s.raceroom.commentary_engine, work,
+                          say=lambda m: print(m, flush=True), lines=lines)
+        print("commentary: done", flush=True)
         return 0
     if cmd == "draft":
         info = rr.find_replay(args[2])

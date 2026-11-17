@@ -1,0 +1,49 @@
+from driverdirector import commentary as cm
+from driverdirector import raceroom_commentary as rc
+from driverdirector.raceroom_telemetry import DriverTelemetry, TelemetryFrame
+
+
+def car(i, name, place, laps=0, kmh=150.0, front=2.0, behind=2.0, status=0, best=-1.0):
+    return DriverTelemetry(i, name, place, place, 100.0, 0.1, 0, 0, 0, 1, laps, True, [-1, -1, -1], [-1, -1, best],
+                           front, behind, False, 0, kmh / 3.6, 0, status)
+
+
+def race():
+    """A driver starts 3rd of 3, passes B at 60 s, follows A closely, sets a best lap and finishes 2nd at 300 s."""
+    log = []
+    for t in range(0, 320):
+        me_place = 3 if t < 60 else 2
+        kmh = 0.0 if t < 20 else 150.0
+        laps = 0 if t < 120 else 1 if t < 220 else 2
+        status = 1 if t >= 300 else 0
+        best = 95.0 if t >= 220 else -1.0
+        front = 0.6 if 150 <= t < 200 else 2.5
+        me = car(0, "Sam Driver", me_place, laps, kmh, front, 3.0, status, best)
+        a = car(1, "Alex Fast", 1, laps, kmh)
+        b = car(2, "Bo Other", 2 if t < 60 else 3, laps, kmh)
+        log.append((t + 5.0, TelemetryFrame("T", "L", sorted([me, a, b], key=lambda d: d.place))))
+    return log
+
+
+def test_scenes_from_the_telemetry():
+    sc = rc.build_scenes(race(), "Sam Driver", 5.0, 320.0, track="Zandvoort", car="BMW M4 GT3", field=3,
+                         day_text="Race day 2 of this week's tracks.")
+    kinds = [s.kind for s in sc]
+    assert kinds[0] == "track" and "Race day 2" in sc[0].facts and "third of three" in sc[0].facts
+    assert "start" in kinds and "finish" in kinds and "overtake" in kinds and "battle" in kinds
+    ov = next(s for s in sc if s.kind == "overtake")
+    assert "third to second" in ov.facts and "Bo Other" in ov.facts
+    fin = next(s for s in sc if s.kind == "finish")
+    assert "second of three" in fin.facts and "one place better" in fin.facts and fin.t == 300.0
+    assert all(s.slot >= 3.0 for s in sc) and [s.t for s in sc] == sorted(s.t for s in sc)
+    assert all(not any(ch.isdigit() for ch in s.facts) for s in sc[1:])  # said in words (the car name may have digits)
+    assert len({s.id for s in sc}) == len(sc)
+
+
+def test_lap_words():
+    assert rc.lap_words(97.7) == "one thirty-seven point seven"
+    assert rc.lap_words(65.04) == "one oh five point zero"
+
+
+def test_no_scenes_without_the_driver():
+    assert rc.build_scenes(race(), "Nobody Here", 5.0, 320.0, track="T", car="C") == []
