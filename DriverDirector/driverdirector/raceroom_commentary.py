@@ -45,7 +45,7 @@ def _first(name: str) -> str:
 
 def build_scenes(log: Sequence[tuple[float, object]], driver: str, video_start: float, video_len: float, *,
                  track: str, car: str, field: int = 0, day_text: str = "",
-                 earlier: Sequence[tuple] = (), day: int = 0) -> list[cm.Scene]:
+                 earlier: Sequence[tuple] = (), day: int = 0, final_place: int = 0) -> list[cm.Scene]:
     """The scenes of the finished video. `video_start` is the raw-recording second the video begins at. `earlier` are the
     driver's races before this one in the same week, oldest first: (track, car, place, field, race day). They give a
     form guide before the start and a comparison at the flag."""
@@ -70,6 +70,9 @@ def build_scenes(log: Sequence[tuple[float, object]], driver: str, video_start: 
 
     # the start: the first moment the car is really moving
     start_t = next((t for t, _, me in pts if me.kmh > START_KMH), None)
+    woke = next(((t, me) for t, _, me in pts if (me.laps, round(me.lap_distance), round(me.kmh)) != (me0.laps, round(me0.lap_distance), round(me0.kmh))), None)
+    if woke and woke[0] > 20.0 and woke[1].kmh > START_KMH:
+        start_t = None          # the game's data stood still through the first lap (seen in replays): the start was not seen
     opening = (f"Welcome to {track} in RaceRoom Racing Experience. {driver} is in the {car}"
                + (f", starting {_place(grid)} of {w(n)} cars" if grid > 0 and n > 1 else "") + "."
                + (f" {day_text}" if day_text else ""))
@@ -154,6 +157,11 @@ def build_scenes(log: Sequence[tuple[float, object]], driver: str, video_start: 
 
     # the finish
     fin = next(((t, me) for t, _, me in pts if me.finish_status >= 1 and me.laps >= 1), None)
+    if fin is None and final_place > 0:     # replays may never flag the finish: the last lap completed, with the replay's result
+        from dataclasses import replace as _rep
+        done = [(t, me) for (t, _, me), (_, _, prev) in zip(pts[1:], pts) if me.laps > prev.laps]
+        if done and video_len - done[-1][0] < 150.0:
+            fin = (done[-1][0], _rep(done[-1][1], place=final_place, finish_status=1))
     if fin:
         t, me = fin
         if me.finish_status == 1:

@@ -59,3 +59,12 @@ def test_the_earlier_races_give_a_form_guide_and_a_comparison():
     fin = next(s for s in sc if s.kind == "finish")
     assert "Last time out at Zandvoort in the BMW M4 GT3, on race day two: fourteenth of twenty-six" in fin.facts
     assert "better" in fin.facts and "best finish of race day two" in fin.facts
+
+
+def test_no_finish_flag_uses_the_last_lap_and_the_replays_result():
+    log = [(t, TelemetryFrame("T", "L", [car(0, "Sam Driver", 2, laps=0 if t < 120 else 1 if t < 220 else 2),
+                                        car(1, "Alex Fast", 1, laps=0 if t < 120 else 1 if t < 220 else 2)]))
+           for t in range(0, 300)]
+    sc = rc.build_scenes(log, "Sam Driver", 0.0, 300.0, track="T", car="C", field=2, final_place=2)
+    fin = next(s for s in sc if s.kind == "finish")
+    assert fin.t == 220.0 and "second of two" in fin.facts

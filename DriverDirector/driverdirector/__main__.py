@@ -171,7 +171,8 @@ def _rr_make(s, info, args: list[str], keep: tuple = ()) -> str:
             day, _, when = rr.race_day(info, cfg)
             scenes = rc.build_scenes(rec.log, cfg.driver, start, length, track=info.track, car=info.car,
                                      field=info.players, day_text=f"Race day {day} of this week's tracks." if day else "",
-                                     earlier=rr.earlier_races(info, cfg), day=day)
+                                     earlier=rr.earlier_races(info, cfg), day=day,
+                                     final_place=info.finish if info.session.lower() == "race" else 0)
     finally:
         if srv:
             srv.stop()
