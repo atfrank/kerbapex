@@ -68,3 +68,17 @@ def test_no_finish_flag_uses_the_last_lap_and_the_replays_result():
     sc = rc.build_scenes(log, "Sam Driver", 0.0, 300.0, track="T", car="C", field=2, final_place=2)
     fin = next(s for s in sc if s.kind == "finish")
     assert fin.t == 220.0 and "second of two" in fin.facts
+
+
+def test_a_result_far_behind_the_running_place_is_not_a_flag_and_no_passes_after_the_end():
+    def frame(t):
+        laps = 0 if t < 120 else 1 if t < 220 else 2
+        mine, other = (2, 1) if t < 250 else (1, 2)          # after the end the others leave: the order shuffles
+        return TelemetryFrame("T", "L", sorted([car(0, "Sam Driver", mine, laps), car(1, "Alex Fast", other, laps)],
+                                               key=lambda d: d.place))
+    sc = rc.build_scenes([(t, frame(t)) for t in range(0, 300)], "Sam Driver", 0.0, 300.0, track="T", car="C",
+                         field=6, final_place=6)
+    fin = next(s for s in sc if s.kind == "finish")
+    assert "replay stops here on lap three" in fin.facts and "running second" in fin.facts
+    assert "sixth of six" in fin.facts and "chequered" not in fin.facts
+    assert not [s for s in sc if s.kind in ("overtake", "battle") and s.t > fin.t]

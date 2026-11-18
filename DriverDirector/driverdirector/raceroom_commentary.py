@@ -161,10 +161,19 @@ def build_scenes(log: Sequence[tuple[float, object]], driver: str, video_start: 
         from dataclasses import replace as _rep
         done = [(t, me) for (t, _, me), (_, _, prev) in zip(pts[1:], pts) if me.laps > prev.laps]
         if done and video_len - done[-1][0] < 150.0:
-            fin = (done[-1][0], _rep(done[-1][1], place=final_place, finish_status=1))
+            t_, last = done[-1]
+            # far behind where the car was running: the race did not end at the flag (left it, or the file stops early)
+            cut = last.place > 0 and final_place > last.place + 2
+            fin = (t_, _rep(last, place=final_place, finish_status=1 if not cut else 9))
+            if cut:
+                ran = last
     if fin:
         t, me = fin
-        if me.finish_status == 1:
+        raw = [s for s in raw if not (s[1] in ("overtake", "battle") and s[0] > t)]   # after the flag cars leave the
+        if me.finish_status == 9:                                                     # server: no real place changes
+            facts = (f"The replay stops here on lap {w(ran.laps + 1)}, with {driver} running {_place(ran.place)}. "
+                     f"The results list {driver} {_place(me.place)} of {w(n)}; the flag is not in the replay.")
+        elif me.finish_status == 1:
             moved = grid - me.place if grid > 0 else 0
             change = (f", {w(moved)} place{'s' if moved > 1 else ''} better than the start" if moved > 0 else
                       f", {w(-moved)} place{'s' if moved < -1 else ''} down on the start" if moved < 0 else
