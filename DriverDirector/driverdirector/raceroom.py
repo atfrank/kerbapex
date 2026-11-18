@@ -971,6 +971,22 @@ def finish(info: ReplayInfo, rec: Recording, cfg: RaceRoomSettings, out_dir: str
     return out
 
 
+def earlier_races(info: ReplayInfo, cfg: RaceRoomSettings, replays: list[ReplayInfo] | None = None) -> list[tuple]:
+    """The driver's races in the same week before this one, oldest first: (track, car, place, field, race day). From the
+    replays' headers (their finishing place and number of cars)."""
+    day, week, _ = race_day(info, cfg)
+    if not week:
+        return []
+    out = []
+    for r in sorted(replays if replays is not None else list_replays(include_best=False), key=lambda r: r.timestamp):
+        if r.timestamp >= info.timestamp or r.session.lower() != "race" or r.finish <= 0:
+            continue
+        d, wk, _ = race_day(r, cfg)
+        if wk == week:
+            out.append((r.track, r.car, r.finish, r.players, d))
+    return out
+
+
 def race_day(info: ReplayInfo, cfg: RaceRoomSettings) -> tuple[int, int, str]:
     """(race day 1 to 7, week number, "Monday 16 November 2026") of a replay, counted from the settings' `week_start`
     (the day the weekly tracks changed). (0, 0, "") when the replay has no date."""

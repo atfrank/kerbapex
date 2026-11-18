@@ -44,8 +44,11 @@ def _first(name: str) -> str:
 
 
 def build_scenes(log: Sequence[tuple[float, object]], driver: str, video_start: float, video_len: float, *,
-                 track: str, car: str, field: int = 0, day_text: str = "") -> list[cm.Scene]:
-    """The scenes of the finished video. `video_start` is the raw-recording second the video begins at."""
+                 track: str, car: str, field: int = 0, day_text: str = "",
+                 earlier: Sequence[tuple] = (), day: int = 0) -> list[cm.Scene]:
+    """The scenes of the finished video. `video_start` is the raw-recording second the video begins at. `earlier` are the
+    driver's races before this one in the same week, oldest first: (track, car, place, field, race day). They give a
+    form guide before the start and a comparison at the flag."""
     from dataclasses import replace
     from .raceroom_overlay import on_track_order
     pts = []
@@ -73,6 +76,18 @@ def build_scenes(log: Sequence[tuple[float, object]], driver: str, video_start: 
     raw.append((1.0, "track", opening, 0))
     if start_t is not None and start_t > 12.0:
         raw.append((max(12.0, start_t - 2.0), "start", f"The race gets under way. {driver} goes from {_place(grid)}.", 2))
+    if earlier:
+        recent = list(earlier)[-5:]
+        bits = [f"{t} in the {c} on race day {w(d)}: {_place(pl)} of {w(fl)}" for t, c, pl, fl, d in recent if pl > 0]
+        form = f"{driver}'s earlier races this week: " + "; ".join(bits) + "." if bits else ""
+        here = [e for e in earlier if e[0] == track and e[2] > 0]
+        if here:
+            form += f" This is race number {w(len(here) + 1)} at {track} this week."
+        if form:
+            if start_t is None or start_t - 2.0 > 30.0:
+                raw.append((16.0, "form", form, 0))
+            else:
+                raw[0] = (1.0, "track", raw[0][2] + " " + form, 0)
 
     # place changes, held for STABLE_S
     stable, cand, cand_t, stable_fr = me0.place, me0.place, t0, fr0
@@ -147,13 +162,21 @@ def build_scenes(log: Sequence[tuple[float, object]], driver: str, video_start: 
                       f", {w(-moved)} place{'s' if moved < -1 else ''} down on the start" if moved < 0 else
                       ", exactly where the race began")
             facts = f"{driver} takes the chequered flag in {_place(me.place)} of {w(n)}{change}. The race is over."
+            same = [e for e in earlier if e[0] == track and e[1] == car and e[2] > 0]
+            if same:
+                t_, c_, pl, fl, d = same[-1]
+                facts += (f" Last time out at {track} in the {car}, on race day {w(d)}: {_place(pl)} of {w(fl)}, so this is "
+                          + ("better." if me.place < pl else "worse." if me.place > pl else "the same result."))
+            today = [e for e in earlier if day and e[4] == day and e[2] > 0]
+            if today and me.place < min(e[2] for e in today):
+                facts += f" The best finish of race day {w(day)} so far."
         else:
             facts = f"{driver}'s race is over, classified {_place(me.place)}."
         raw.append((t, "finish", facts, 2))
 
     raw.sort(key=lambda x: x[0])
     # keep scenes apart; the opening, the start and the finish always stay
-    must = {"track", "start", "finish"}
+    must = {"track", "form", "start", "finish"}
     kept: list[tuple[float, str, str, int]] = []
     for s in raw:
         if kept and s[0] - kept[-1][0] < MIN_GAP_S:

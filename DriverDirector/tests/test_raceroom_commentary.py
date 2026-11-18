@@ -47,3 +47,15 @@ def test_lap_words():
 
 def test_no_scenes_without_the_driver():
     assert rc.build_scenes(race(), "Nobody Here", 5.0, 320.0, track="T", car="C") == []
+
+
+def test_the_earlier_races_give_a_form_guide_and_a_comparison():
+    earlier = [("Monza", "Tatuus F4", 16, 28, 2), ("Zandvoort", "BMW M4 GT3", 14, 26, 2)]
+    sc = rc.build_scenes(race(), "Sam Driver", 5.0, 320.0, track="Zandvoort", car="BMW M4 GT3", field=3,
+                         earlier=earlier, day=2)
+    form = next(s for s in sc if s.kind in ("form", "track") and "earlier races" in s.facts)
+    assert "Monza in the Tatuus F4 on race day two: sixteenth of twenty-eight" in form.facts
+    assert "race number two at Zandvoort" in form.facts
+    fin = next(s for s in sc if s.kind == "finish")
+    assert "Last time out at Zandvoort in the BMW M4 GT3, on race day two: fourteenth of twenty-six" in fin.facts
+    assert "better" in fin.facts and "best finish of race day two" in fin.facts
