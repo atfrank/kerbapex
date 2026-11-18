@@ -205,6 +205,11 @@ def test_the_users_display_settings_come_back(tmp_path, monkeypatch):
     assert b">2<" in f.read_bytes() and (tmp_path / "backup.xml").exists()
     g._restore_graphics()
     assert f.read_bytes() == b'<root><windowMode type="int32">0</windowMode></root>' and not (tmp_path / "backup.xml").exists()
+    # the next video of the same run sets full screen again: the copy on disk must be back before it does
+    g._keep_graphics()
+    g._video_graphics()
+    assert (tmp_path / "backup.xml").read_bytes() == b'<root><windowMode type="int32">0</windowMode></root>'
+    g._restore_graphics()
     # a run cut off mid-way: the next one takes the user's copy from the backup, not the full-screen file
     monkeypatch.setattr(rr.RaceRoomGame, "_gfx_keep", None)
     (tmp_path / "backup.xml").write_bytes(b"user")

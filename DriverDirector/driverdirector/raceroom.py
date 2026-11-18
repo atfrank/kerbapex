@@ -522,6 +522,9 @@ class RaceRoomGame:
         try:
             w, h = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
             if w >= 800 and h >= 600:
+                if not self.GFX_BACKUP.exists():         # an earlier video's quit removed it: a run cut off from here on
+                    self.GFX_BACKUP.parent.mkdir(parents=True, exist_ok=True)   # must still find the user's copy
+                    self.GFX_BACKUP.write_bytes(keep)
                 f.write_bytes(self.video_graphics(keep, self.window_mode, w, h))
         except OSError:
             pass
