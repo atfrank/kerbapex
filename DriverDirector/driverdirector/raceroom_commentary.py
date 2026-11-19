@@ -94,6 +94,7 @@ def build_scenes(log: Sequence[tuple[float, object]], driver: str, video_start: 
 
     # place changes, held for STABLE_S
     stable, cand, cand_t, stable_fr = me0.place, me0.place, t0, fr0
+    held = [(t0, me0.place)]                   # the place held on the road, from when
     for t, fr, me in pts:
         if me.finish_status >= 1:
             break
@@ -113,6 +114,7 @@ def build_scenes(log: Sequence[tuple[float, object]], driver: str, video_start: 
                 facts = f"{driver} drops from {_place(stable)} to {_place(cand)}{who}."
                 raw.append((cand_t, "overtake", facts, 1))
             stable, stable_fr = cand, fr
+            held.append((cand_t, cand))
 
     # fights: close to the car in front or behind for a while
     def fights(get_gap, ahead: bool):
@@ -163,15 +165,18 @@ def build_scenes(log: Sequence[tuple[float, object]], driver: str, video_start: 
         if done and video_len - done[-1][0] < 150.0:
             t_, last = done[-1]
             # far behind where the car was running: the race did not end at the flag (left it, or the file stops early)
-            cut = last.place > 0 and final_place > last.place + 2
+            # the place held on the road (the game's own place lags at the timing line)
+            ran_place = [pl for tt, pl in held if tt <= t_][-1]
+            cut = ran_place > 0 and final_place > ran_place + 2
             fin = (t_, _rep(last, place=final_place, finish_status=1 if not cut else 9))
             if cut:
                 ran = last
     if fin:
         t, me = fin
-        raw = [s for s in raw if not (s[1] in ("overtake", "battle") and s[0] > t)]   # after the flag cars leave the
+        raw = [s if not (s[1] == "pit" and s[0] > t) else (s[0], s[1], f"{driver} comes into the pit lane.", s[3])
+               for s in raw if not (s[1] in ("overtake", "battle") and s[0] > t)]   # after the flag cars leave the
         if me.finish_status == 9:                                                     # server: no real place changes
-            facts = (f"The replay stops here on lap {w(ran.laps + 1)}, with {driver} running {_place(ran.place)}. "
+            facts = (f"The replay stops here on lap {w(ran.laps + 1)}, with {driver} running {_place(ran_place)}. "
                      f"The results list {driver} {_place(me.place)} of {w(n)}; the flag is not in the replay.")
         elif me.finish_status == 1:
             moved = grid - me.place if grid > 0 else 0
