@@ -82,3 +82,14 @@ def test_a_result_far_behind_the_running_place_is_not_a_flag_and_no_passes_after
     assert "replay stops here on lap three" in fin.facts and "running second" in fin.facts
     assert "sixth of six" in fin.facts and "chequered" not in fin.facts
     assert not [s for s in sc if s.kind in ("overtake", "battle") and s.t > fin.t]
+
+
+def test_status_updates_come_even_when_the_start_was_not_seen():
+    # frozen data through the start (no start scene), then a long quiet stretch: status updates still fill it
+    log = [(t, TelemetryFrame("T", "L", [car(0, "Sam Driver", 2, laps=0 if t < 120 else 1 if t < 220 else 2,
+                                            kmh=150.0 if t > 60 else 0.0),
+                                        car(1, "Alex Fast", 1, laps=0 if t < 120 else 1 if t < 220 else 2)]))
+           for t in range(0, 600)]
+    sc = rc.build_scenes(log, "Sam Driver", 0.0, 600.0, track="T", car="C", field=2)
+    assert not [s for s in sc if s.kind == "start"]
+    assert [s for s in sc if s.kind == "status"]

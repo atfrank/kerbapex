@@ -218,7 +218,7 @@ def build_scenes(log: Sequence[tuple[float, object]], driver: str, video_start: 
         while t < b - 20.0:
             near = min(pts, key=lambda p: abs(p[0] - t))
             _, fr, me = near
-            if start_t is not None and t > start_t:
+            if (t > start_t) if start_t is not None else me.laps >= 1:   # start not seen: from lap two on
                 bits = [f"Lap {w(me.laps + 1)}, {driver} running {_place(me.place)}."]
                 ahead = next((d for d in fr.drivers if d.place == me.place - 1), None)
                 behind = next((d for d in fr.drivers if d.place == me.place + 1), None)
