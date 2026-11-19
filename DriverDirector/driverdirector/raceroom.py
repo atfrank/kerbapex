@@ -1162,8 +1162,11 @@ def remove_raw(*recs) -> list[str]:
     for r in recs:
         raw = getattr(r, "raw", r) if r else ""
         if raw and Path(raw).is_file():
-            Path(raw).unlink()
-            gone.append(raw)
+            try:
+                Path(raw).unlink()
+                gone.append(raw)
+            except OSError as e:                    # still held (OBS closing it): never hide the error that ended the run
+                print(f"could not remove raw {raw}: {e}", flush=True)
     return gone
 
 
