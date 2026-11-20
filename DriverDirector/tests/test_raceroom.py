@@ -193,6 +193,12 @@ def test_a_run_sets_full_screen_and_keeps_the_rest():
     assert '<screenRefreshRate type="int32">165</screenRefreshRate>' in out and '<monitor type="int32">0</monitor>' in out
 
 
+def test_a_busy_game_is_waited_for_not_taken_for_another_window():
+    assert rr.RaceRoomGame._hung_game("RaceRoom Racing Experience (Not Responding)")
+    assert not rr.RaceRoomGame._hung_game("Claude")
+    assert not rr.RaceRoomGame._hung_game("Notepad (Not Responding)")
+
+
 def test_a_run_records_at_ultra_with_motion_blur_and_keeps_visible_cars():
     xml = (b'<root>\r\n  <overallDetailLevel type="uint32">7</overallDetailLevel>\r\n'
            b'  <multiSampleLevel type="uint32">4</multiSampleLevel>\r\n  <enableMotionBlur type="bool">false</enableMotionBlur>\r\n'

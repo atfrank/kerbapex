@@ -375,14 +375,23 @@ class RaceRoomGame:
         user32.GetClientRect(h, ctypes.byref(r))
         return r.right >= 0.85 * user32.GetSystemMetrics(0)
 
+    @staticmethod
+    def _hung_game(title: str) -> bool:
+        """Windows' stand-in for a game that is busy (loading a replay at Ultra can take a while): it has the focus,
+        under the game's own title with "(Not Responding)" added, until the game answers again."""
+        return "RaceRoom" in title and "Not Responding" in title
+
     def need_front(self) -> None:
-        for _ in range(12):                       # OBS, a notification or another window may grab the focus for a moment
+        tries, busy_until = 0, time.monotonic() + 180
+        while True:                               # OBS, a notification or another window may grab the focus for a moment
             if self.front():
                 return
+            who = ctypes.create_unicode_buffer(200)
+            user32.GetWindowTextW(user32.GetForegroundWindow(), who, 200)
+            tries += 1
+            if tries >= 12 and not (self._hung_game(who.value) and time.monotonic() < busy_until):
+                raise GameError(f"could not bring RaceRoom to the front (another window has focus: {who.value!r})")
             time.sleep(1.0)
-        who = ctypes.create_unicode_buffer(200)
-        user32.GetWindowTextW(user32.GetForegroundWindow(), who, 200)
-        raise GameError(f"could not bring RaceRoom to the front (another window has focus: {who.value!r})")
 
     def client_rect(self) -> tuple[int, int, int, int]:
         h = self.hwnd or self.find_window()
