@@ -193,6 +193,22 @@ def test_a_run_sets_full_screen_and_keeps_the_rest():
     assert '<screenRefreshRate type="int32">165</screenRefreshRate>' in out and '<monitor type="int32">0</monitor>' in out
 
 
+def test_a_run_records_at_ultra_with_motion_blur_and_keeps_visible_cars():
+    xml = (b'<root>\r\n  <overallDetailLevel type="uint32">7</overallDetailLevel>\r\n'
+           b'  <multiSampleLevel type="uint32">4</multiSampleLevel>\r\n  <enableMotionBlur type="bool">false</enableMotionBlur>\r\n'
+           b'  <allowCarShadow type="bool">false</allowCarShadow>\r\n'
+           b'  <allowedMotionBlurDetail type="int32">0</allowedMotionBlurDetail>\r\n'
+           b'  <motionBlurType type="int32">0</motionBlurType>\r\n  <visibleCars type="int32">59</visibleCars>\r\n'
+           b'  <sharpeningFactor type="float32">0.29999998</sharpeningFactor>\r\n</root>\r\n')
+    out = rr.RaceRoomGame.video_graphics(xml, 0, 3440, 1440).decode()
+    for want in ('<overallDetailLevel type="uint32">5<', '<multiSampleLevel type="uint32">8<',
+                 '<enableMotionBlur type="bool">true<', '<allowCarShadow type="bool">true<',
+                 '<allowedMotionBlurDetail type="int32">3<', '<motionBlurType type="int32">1<',
+                 '<visibleCars type="int32">59<', '<sharpeningFactor type="float32">0.29999998<'):
+        assert want in out
+    assert out.count("\r\n") == xml.count(b"\r\n")
+
+
 def test_the_users_display_settings_come_back(tmp_path, monkeypatch):
     f = tmp_path / "graphics_options.xml"
     f.write_bytes(b'<root><windowMode type="int32">0</windowMode></root>')

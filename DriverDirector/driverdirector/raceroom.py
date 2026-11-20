@@ -505,12 +505,19 @@ class RaceRoomGame:
         except OSError:
             pass
 
+    # The game's own Ultra preset, as its graphics menu writes it (read 2026-11-19): 8x MSAA, car shadows, Ultra motion
+    # blur. The rest of Ultra is what the user already has, except visible cars (Ultra: 36, fewer than a full grid),
+    # sharpening and exposure (Ultra: 0), which stay the user's.
+    ULTRA = (("overallDetailLevel", 5), ("multiSampleLevel", 8), ("allowCarShadow", "true"), ("enableMotionBlur", "true"),
+             ("allowedMotionBlurDetail", 3), ("motionBlurType", 1))
+
     @staticmethod
     def video_graphics(xml: bytes, mode: int, width: int, height: int) -> bytes:
         """The user's settings with the display set the way the runs need it: `mode` at the full screen size (the menu
-        positions are measured on a full-screen game). Everything else stays the user's."""
+        positions are measured on a full-screen game), at Ultra quality with motion blur. Everything else stays the
+        user's, and the run puts the user's own file back afterwards."""
         text = xml.decode("utf-8", "replace")
-        for tag, val in (("windowMode", mode), ("screenWidth", width), ("screenHeight", height)):
+        for tag, val in (("windowMode", mode), ("screenWidth", width), ("screenHeight", height)) + RaceRoomGame.ULTRA:
             text = re.sub(rf"(<{tag}\b[^>]*>)[^<]*(</{tag}>)", rf"\g<1>{val}\g<2>", text)
         return text.encode("utf-8")
 
