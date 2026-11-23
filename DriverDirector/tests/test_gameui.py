@@ -48,7 +48,7 @@ def test_set_game_ui_clicks_only_when_needed_and_verifies():
 def _run(tmp_path, monkeypatch, mode, inlays=1):
     d, clock = make_director(tmp_path, monkeypatch)
     d.s.direct = DirectSettings(focus_driver="Alex Hartley", t_start=100.0, t_end=190.0, max_inlays=inlays,
-                                hide_game_ui=mode)
+                                hide_game_ui=mode, results_panel="off")
     d.analyze(); d.make_plan()
     d.set_game_ui = lambda hidden: d.game.log.append(("ui", hidden)) or True
     d.record()

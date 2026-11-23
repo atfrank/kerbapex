@@ -29,6 +29,7 @@ class FakeObs:
         self.started = None
     def connect(self): pass
     def refresh_overlay(self, name="x"): self.log.append(("refresh",))
+    def set_item_enabled(self, scene, source, enabled): self.log.append(("item", source, enabled)); return True
     def set_scene(self, name): self.log.append(("scene", name))
     def start_record(self, directory=None):
         self.started = self.clock.now(); self.log.append(("start", self.started))
@@ -60,7 +61,8 @@ def make_director(tmp_path, monkeypatch, mode="ffmpeg"):
     clock = FakeClock()
     s = Settings()
     s.compose_mode = mode
-    s.direct = DirectSettings(focus_driver="Alex Hartley", t_start=100.0, t_end=190.0, max_inlays=2)
+    s.direct = DirectSettings(focus_driver="Alex Hartley", t_start=100.0, t_end=190.0, max_inlays=2,
+                            results_panel="replay")
     d = Director(s, None, TracingGame(clock), FakeObs(clock, tmp_path), DemoLMU())
     d._now, d._sleep = clock.now, clock.sleep
     d._out_dir = tmp_path
@@ -96,9 +98,42 @@ def test_record_and_compose_end_to_end(tmp_path, monkeypatch):
     assert all(i.path and i.offset > 0 for i in plan.inlays)
     # each clip was recorded at its own replay time with the overlay in 'pip' mode
     seeks = [x[1] for x in log if x[0] == "seek"]
-    assert seeks == [i.clip_start for i in plan.inlays] + [plan.t0]
+    assert seeks == [i.clip_start for i in plan.inlays] + [plan.t0, plan.t1]      # ...and the end of the race for the results panel
     out = d.finish(paths["main"], None)
-    assert probe_duration(out) == pytest.approx(90.0 - 0.0, abs=2.0)
+    # the video ends on the standings panel: the race, then the recorded panel (minus the half second skipped at its start)
+    assert d.results_path and d.results_len > 10
+    assert probe_duration(out) == pytest.approx(90.0 + d.results_len - 0.5, abs=2.5)
+
+
+def test_results_panel_is_shown_then_its_breakdown_and_the_overlay_is_off(tmp_path, monkeypatch):
+    d, clock = make_director(tmp_path, monkeypatch)
+    d.analyze(); d.make_plan()
+    acts = []
+    d.panel_click = lambda x, y: acts.append(("click", x, y))
+    d.panel_scroll = lambda x, y, n: acts.append(("scroll", n))
+    d.record()
+    assert acts[0][0] == "scroll" and acts[0][1] < 0                      # list to the top first
+    assert ("click", *d.PANEL_TIMING) in acts                            # then the timing breakdown...
+    assert acts[-1] == ("click", *d.PANEL_TIMING)                        # ...and the panel is left as it was found
+    items = [x for x in d.obs.log if x[0] == "item"]
+    assert items[0][2] is False and items[-1][2] is True                 # overlay hidden for the panel, back on after
+
+
+def test_results_panel_can_be_switched_off(tmp_path, monkeypatch):
+    d, clock = make_director(tmp_path, monkeypatch)
+    d.s.direct.results_panel = "off"
+    d.analyze(); plan = d.make_plan()
+    d.record()
+    assert d.results_path is None and [x[1] for x in d.game.log if x[0] == "seek"][-1] == plan.t0
+
+
+def test_a_failing_results_panel_does_not_lose_the_race(tmp_path, monkeypatch):
+    d, clock = make_director(tmp_path, monkeypatch)
+    d.analyze(); d.make_plan()
+    d.set_game_ui = lambda hidden: False if hidden is False else True     # the UI cannot be shown again
+    d.ui_failure = lambda: "stuck"
+    paths = d.record()
+    assert paths["main"] and d.results_path is None and d.status["stage"] != "error"
 
 
 def test_obs_live_compositing(tmp_path, monkeypatch):
@@ -213,3 +248,68 @@ def test_border_colour_is_sanitised_for_the_filter_graph():
     from driverdirector.compose import safe_color
     assert safe_color("white") == "white" and safe_color("#e10600") == "0xe10600" and safe_color("e10600") == "0xe10600"
     assert safe_color("red;[x]movie=/etc/passwd") == "white" and safe_color("") == "white"
+
+
+def test_a_panel_that_did_not_come_up_is_toggled_again(tmp_path, monkeypatch):
+    d, clock = make_director(tmp_path, monkeypatch)
+    d.analyze(); d.make_plan()
+    pics = iter([[0] * 20, [0] * 20, [0] * 20, [90] * 20] + [[90] * 20] * 20)       # hidden, still hidden twice, then the panel
+    d.panel_picture = lambda: next(pics)
+    toggles = []
+    d.panel_toggle = lambda: toggles.append(1)
+    d.record()
+    assert len(toggles) == 2 and d.results_path                                      # two extra clicks, then recorded
+
+
+def test_a_panel_that_never_comes_up_is_reported_not_recorded(tmp_path, monkeypatch):
+    d, clock = make_director(tmp_path, monkeypatch)
+    d.analyze(); d.make_plan()
+    d.panel_picture = lambda: [0] * 20
+    d.panel_toggle = lambda: None
+    paths = d.record()
+    assert paths["main"] and d.results_path is None
+
+
+def _profile_director(tmp_path, monkeypatch, card_id=0):
+    d, clock = make_director(tmp_path, monkeypatch)
+    d.s.direct.results_panel = "profile"
+    d.s.direct.results_driver = "Alex Hartley"
+    d.race_replay_id = card_id
+    d.analyze(); d.make_plan()
+    acts = []
+    d.panel_click = lambda x, y: acts.append(("click", x, y))
+    d.panel_scroll = lambda x, y, n: acts.append(("scroll", n))
+    return d, acts
+
+
+def test_the_profile_ending_goes_through_the_menus_and_records_results_then_breakdown(tmp_path, monkeypatch):
+    d, acts = _profile_director(tmp_path, monkeypatch)
+    d.lmu.loaded = 0                                                  # a replay is open: it is left first
+    d.record()
+    assert d.lmu.loaded is None
+    assert [a[1:] for a in acts if a[0] == "click"][:3] == [d.MENU_ONLINE, d.MENU_PROFILE,
+                                                             (d.MENU_VIEW_RESULTS[0], d.MENU_VIEW_RESULTS_Y)]
+    assert acts[-1] == ("click", *d.MENU_RANK_BREAKDOWN)              # the breakdown comes after the results page
+    assert d.results_path and d.results_len > d.s.direct.results_breakdown_s
+    items = [x for x in d.obs.log if x[0] == "item"]
+    assert items[0][2] is False and items[-1][2] is True              # overlay off for the menus, back on after
+
+
+def test_the_profile_ending_picks_the_card_of_the_race(tmp_path, monkeypatch):
+    d, acts = _profile_director(tmp_path, monkeypatch, card_id=2)      # two online races are newer than entry 2
+    assert d._race_card_index() == 1                                   # (entry 0 is newer; entries 1 and 3 are not races after it)
+    d.lmu.loaded = 2
+    d.record()
+    assert ("click", d.MENU_VIEW_RESULTS[1], d.MENU_VIEW_RESULTS_Y) in acts
+
+
+def test_the_profile_ending_is_skipped_for_another_driver_or_an_old_race(tmp_path, monkeypatch):
+    d, acts = _profile_director(tmp_path, monkeypatch)
+    d.s.direct.results_driver = "Somebody Else"
+    paths = d.record()
+    assert paths["main"] and d.results_path is None and not acts
+    d2, acts2 = _profile_director(tmp_path, monkeypatch, card_id=3)    # the oldest of the four: three newer races are not shown
+    d2.lmu.replays = lambda: [{"id": i, "session": "Race", "split": 1, "timestamp": 100 - i} for i in range(5)]
+    d2.race_replay_id = 4
+    d2.record()
+    assert d2.results_path is None

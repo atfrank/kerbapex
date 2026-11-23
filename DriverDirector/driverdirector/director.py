@@ -79,6 +79,14 @@ class Director:
         self.set_game_ui: Callable[[bool], bool] = lambda hidden: True
         self.set_telemetry: Callable[[bool], bool] = lambda on: True    # the game's speedo widget
         self.ui_failure: Callable[[], str] = lambda: ""        # why the last hide/show failed
+        # the game's standings panel: click / scroll at a point (1440p-window pixels); no-ops unless wired to the real game
+        self.panel_click: Callable[[float, float], None] = lambda x, y: None
+        self.panel_scroll: Callable[[float, float, int], None] = lambda x, y, ticks: None
+        # a small picture of the game (gameui.screen_probe) and one middle-click on it, to check the panel really came up
+        self.panel_picture: Callable[[], Optional[list]] = lambda: None
+        self.panel_toggle: Callable[[], None] = lambda: None
+        self.results_path: Optional[str] = None            # raw recording of that panel, appended to the finished video
+        self.results_len = 0.0
         self.ui_reset: Callable[[], None] = lambda: None       # a freshly loaded replay always shows its UI
         # what the game is showing: "menu" | "replay" | "unknown". The game can report a replay as open (and answer its
         # data calls) while the screen still shows the main menu, so the screen has to be looked at.
@@ -488,7 +496,17 @@ class Director:
                 speedo = True
                 if not self.set_telemetry(True):
                     self._set("warning", "could not show the game's speedo; no telemetry in the video")
-            return self._record_main(plan, n)
+            res = self._record_main(plan, n)
+            self.results_path, self.results_len = None, 0.0
+            if self.s.direct.results_panel not in ("off", "") and plan.style != "cinematic" and self.s.compose_mode != "obs" and not self.cancel:
+                try:
+                    if speedo:
+                        self.set_telemetry(False)             # the panel is the picture; no speedo over it
+                    self.results_path, self.results_len = self._record_results(plan)
+                except Exception as e:                        # the race itself is recorded: never lose it for this
+                    self._set("warning", f"the results panel was not recorded: {str(e)[-300:]}")
+                self._save_manifest()
+            return res
         finally:
             self.hide_wanted = False
             self._stop_stray_recording()              # a failed job must not leave OBS recording to fill the disk
@@ -502,6 +520,153 @@ class Director:
                     self.set_game_ui(False)
                 except Exception:
                     pass
+
+    # where the standings panel's controls are, in pixels of a 1440-pixel-high window (read from the game, 2026-11-22):
+    # the Timing switch (Drivers/Teams groups the rows, Timing swaps the columns for Int, S1-S3, Lap, Gain, Last 5 Avg)
+    # and the middle of the list; the list shows the leader's row pinned and about seven more rows, 6 wheel turns apart
+    PANEL_TIMING, PANEL_LIST, PANEL_ROWS_PER_TICK = (869, 99), (724, 263), 1.2
+
+    # the game's menus (read from the game, 2026-11-23; pixels of a 1440-pixel-high window, see gameui.click_game_at). From the main
+    # menu: ONLINE, then the player banner at the top of the Online page opens the profile, whose Race History lists the newest
+    # races as cards with a VIEW RESULTS button each. The results page opens on RACE RESULTS; the RANK BREAKDOWN tab plays the
+    # podium and settles on the driver and safety rank lists.
+    MENU_ONLINE, MENU_PROFILE = (660, 571), (520, 150)
+    MENU_VIEW_RESULTS = (680, 1452, 2225)             # x of the VIEW RESULTS buttons of the first three race cards, y below
+    MENU_VIEW_RESULTS_Y = 1359
+    MENU_RANK_BREAKDOWN, MENU_RESULTS_LIST, MENU_ROWS_PER_TICK = (1509, 53), (1922, 834), 1.4
+
+    def _record_results(self, plan: Plan) -> tuple[str, float]:
+        """The ending of the video (`direct.results_panel`): the game's own results screens, or the replay's standings panel."""
+        if self.s.direct.results_panel == "replay":
+            return self._record_replay_panel(plan)
+        return self._record_profile_results(plan)
+
+    def _race_card_index(self) -> int:
+        """Which Race History card of the profile is this race: the online races (replays with a split number) that are newer."""
+        reps = self.lmu.replays()
+        mine = next((r for r in reps if r["id"] == self.race_replay_id), None)
+        if not mine:
+            raise RuntimeError("the race is not in the replay library any more")
+        return sum(1 for r in reps if r.get("session") == "Race" and r.get("split") is not None
+                   and r.get("timestamp", 0) > mine.get("timestamp", 0))
+
+    def _menu_click(self, x: float, y: float, what: str, wait: float = 3.5) -> None:
+        """Click in the game's menus and check that the picture changed (it did not: click once more, then give up)."""
+        for attempt in range(2):
+            before = self._panel_look()
+            self.panel_click(x, y)
+            self._sleep(wait)
+            after = self._panel_look()
+            if before is None or after is None or gameui._diff(before, after) >= 4.0:
+                return
+        raise RuntimeError(f"the game did not open {what}")
+
+    def _record_profile_results(self, plan: Plan) -> tuple[str, float]:
+        """After the main pass: leave the replay, go through the game's menus to this race's results (Online, profile, Race
+        History, View Results) and record its Race Results page and the Rank Breakdown. Returns (raw file, seconds on screen)."""
+        from . import facts as race_facts
+        d, scene = self.s.direct, self.s.obs.main_scene
+        if d.results_driver and d.results_driver.strip().lower() != d.focus_driver.strip().lower():
+            raise RuntimeError(f"the game's profile belongs to {d.results_driver}, not {d.focus_driver}")
+        card = self._race_card_index()
+        if card >= len(self.MENU_VIEW_RESULTS):
+            raise RuntimeError(f"this race is {card + 1} races back: the profile only shows the three newest")
+        self._set("record results", "leaving the replay for the game's results", 0.99)
+        self.game.pause()
+        h = self.history
+        place = race_facts.final_places(h, plan.focus_id)[0] if h and h.exact else 0
+        if not self.lmu.exit_to_main_menu():
+            raise RuntimeError("could not leave the replay")
+        quiet = 0
+        for _ in range(60):                           # out of the replay for several checks in a row, then let the menu settle
+            self._sleep(1.0)
+            quiet = 0 if self.lmu.replay_active() else quiet + 1
+            if quiet >= 3:
+                break
+        else:
+            raise RuntimeError("the game did not leave the replay")
+        self._sleep(10.0)
+        shown = self.obs.set_item_enabled(scene, self.s.obs.overlay_source, False)
+        click = lambda x, y, what: self._menu_click(x, y, what)
+        try:
+            click(*self.MENU_ONLINE, "the Online page")
+            click(*self.MENU_PROFILE, "the profile")
+            click(self.MENU_VIEW_RESULTS[card], self.MENU_VIEW_RESULTS_Y, "the race results")
+            self._sleep(1.5)
+            self.obs.start_record(str(self._out_dir))
+            t0 = self._now()
+            self._set("record results", "race results", 0.995)
+            self._sleep(d.results_page_s)
+            ticks = int(max(0, round((place - 6) / self.MENU_ROWS_PER_TICK)))
+            if ticks:                                 # the page of the table with the driver's own row
+                self.panel_scroll(*self.MENU_RESULTS_LIST, ticks)
+                self._sleep(d.results_page_s)
+            self.panel_click(*self.MENU_RANK_BREAKDOWN)
+            self._set("record results", "rank breakdown", 0.998)
+            self._sleep(d.results_breakdown_s)
+            path = self.obs.stop_record()
+            return path, self._now() - t0
+        finally:
+            self._stop_stray_recording()
+            if shown:
+                self.obs.set_item_enabled(scene, self.s.obs.overlay_source, True)
+
+    def _record_replay_panel(self, plan: Plan) -> tuple[str, float]:
+        """After the main pass: leave the replay at the end of the race, show the game's own standings panel (the final order)
+        and then its timing breakdown, and record that. Returns (raw file, seconds on screen); it is added to the end of the
+        video when that is finished. The overlay is off for it: the panel is the picture."""
+        from . import facts as race_facts
+        d, scene = self.s.direct, self.s.obs.main_scene
+        self._set("record results", "opening the standings panel", 0.99)
+        self.game.pause()
+        self.game.seek(plan.t1)                       # the end of the main pass: every car has taken the flag
+        self._sleep(2.0)
+        base = self._panel_look()                     # the picture with the UI hidden, to see the panel come up against
+        if not self.set_game_ui(False):
+            raise RuntimeError("could not show the game's UI" + (f": {self.ui_failure()}" if self.ui_failure() else ""))
+        for attempt in range(3):                      # the UI count can be wrong (seen once: no panel in a whole recording)
+            self._sleep(2.0)
+            now = self._panel_look()
+            if base is None or now is None or gameui._diff(base, now) >= 4.0:
+                break
+            self._set("warning", "the standings panel is not on screen yet; clicking the UI toggle again")
+            self.panel_toggle()
+        else:
+            raise RuntimeError("the standings panel did not come up")
+        h = self.history
+        place = race_facts.final_places(h, plan.focus_id)[0] if h and h.exact else 0
+        up = min(80, int(len(h.drivers) / self.PANEL_ROWS_PER_TICK) + 6) if h else 60   # enough turns to reach the top
+        focus_ticks = max(0, round((place - 5) / self.PANEL_ROWS_PER_TICK)) if place > 7 else 0
+        lx, ly = self.PANEL_LIST
+        shown = self.obs.set_item_enabled(scene, self.s.obs.overlay_source, False)
+        try:
+            self.panel_scroll(lx, ly, -up)           # the list back at the top
+            self.obs.start_record(str(self._out_dir))
+            t0 = self._now()
+            for view in ("results", "breakdown"):
+                if view == "breakdown":
+                    self.panel_click(*self.PANEL_TIMING)
+                    self._sleep(1.0)
+                self._set("record results", f"standings panel: {view}", 0.995)
+                self._sleep(d.results_page_s)
+                if focus_ticks:                       # the page with the driver's own row
+                    self.panel_scroll(lx, ly, focus_ticks)
+                    self._sleep(d.results_page_s)
+                    self.panel_scroll(lx, ly, -up)
+                    self._sleep(1.0)
+            self.panel_click(*self.PANEL_TIMING)      # the panel as the user had it
+            path = self.obs.stop_record()
+            return path, self._now() - t0
+        finally:
+            self._stop_stray_recording()
+            if shown:
+                self.obs.set_item_enabled(scene, self.s.obs.overlay_source, True)
+
+    def _panel_look(self) -> Optional[list]:
+        try:
+            return self.panel_picture()
+        except Exception:                             # no picture from OBS: the panel is then trusted, not checked
+            return None
 
     def _stop_stray_recording(self) -> None:
         try:
@@ -745,6 +910,7 @@ class Director:
         p = self.plan
         self.manifest_path.write_text(json.dumps({
             "main": self.main_path, "main_offset": p.main_offset, "focus_id": p.focus_id,
+            "results": self.results_path, "results_len": self.results_len,
             "t0": p.t0, "t1": p.t1, "stem": self.final_stem(), "style": p.style, "slow": [list(s) for s in p.slow],
             "inlays": [{"path": i.path, "offset": i.offset, "show_at": i.show_at, "show_until": i.show_until,
                         "focus_id": i.focus_id, "camera": i.camera, "label": i.label, "slow": i.slow, "names": list(i.names),
@@ -766,6 +932,7 @@ class Director:
         self.plan = Plan(m["focus_id"], m["t0"], m["t1"], inlays=inl, main_offset=m["main_offset"],
                          slow=[tuple(s) for s in m.get("slow", [])], style=m.get("style", "broadcast"))
         self.main_path = m["main"]
+        self.results_path, self.results_len = m.get("results"), float(m.get("results_len") or 0.0)
         self._saved_stem = m.get("stem", "")
         return True
 
@@ -897,6 +1064,14 @@ class Director:
                                    extras.chapter_moments(p, h, self.mistakes), length, finish,
                                    music=self.s.music.source != "off", voice=self.s.commentary.enabled)
         d["video"] = video
+        if self.results_path and self.results_len:        # the video ends on the game's standings panel: a chapter for it
+            secs = int(p.t1 - p.t0 + 1)
+            stamp = f"{secs // 3600}:{secs % 3600 // 60:02d}:{secs % 60:02d}" if secs >= 3600 else f"{secs // 60}:{secs % 60:02d}"
+            lines = d["description"].split("\n")
+            last = max((i for i, ln in enumerate(lines) if re.match(r"^\d+:\d\d(:\d\d)? ", ln)), default=None)
+            if last is not None:
+                lines.insert(last + 1, f"{stamp} Results and breakdown")
+                d["description"] = "\n".join(lines)
         return d
 
     def publish_youtube(self, video: str, title: str, description: str, privacy: str, tags=None) -> dict:
@@ -1139,7 +1314,7 @@ class Director:
         if self.s.cleanup != "after_finish":
             return
         try:
-            want = self.plan.t1 - self.plan.t0
+            want = self.plan.t1 - self.plan.t0 + (self.results_len if self.results_path else 0.0)
             if self.plan.style == "cinematic":        # slow motion makes the film longer than the replay span
                 want = video_length(self.plan, self.s.cinematic.slow_rate)
             got = compose.probe_duration(final)
@@ -1148,7 +1323,7 @@ class Director:
                 self._set("warning", f"kept the raw recordings: the video is {got:.0f}s, expected {want:.0f}s")
                 return
             out_dir = Path(final).parent
-            raws = [self.main_path] + [i.path for i in self.plan.inlays]
+            raws = [self.main_path, self.results_path] + [i.path for i in self.plan.inlays]
             moved = cleanup.sweep([r for r in raws if r and Path(r).parent == out_dir], out_dir)
             if moved and self.manifest_path.is_file():     # keep what finishing this video again would need, with its raw files
                 batch = Path(moved[0]).parent
@@ -1183,6 +1358,7 @@ class Director:
                         commentary=commentary_wav, duck_db=self.s.commentary.duck_db,
                         voice_gain_db=self.s.commentary.voice_gain_db,
                         main_offset=plan.main_offset, windows=windows,
+                        tail=(self.results_path, 0.5) if self.results_path and Path(self.results_path).is_file() else None,
                         encoders=["libx264"] if self.s.encoder == "cpu" else None)
         self.final_path = out
         self._set("done", out, 1.0)

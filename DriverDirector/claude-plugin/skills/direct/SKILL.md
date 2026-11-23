@@ -59,6 +59,16 @@ Defaults are good for a full race. Offer these only if the user cares; change th
   4. `dd settings '{"commentary":{"reuse_script":true}}'`, then `dd run`: a saved script that still fits the plan (same scenes at the
      same times) is used instead of calling the CLI. After changing the plan, scene times change, the script no longer fits and a new
      one has to be written (or the CLI used). Say plainly to the user that the lines were written by you and not by the Claude CLI.
+- The ending: after the main pass the video ends on the game's own results screens (on by default, `direct.results_panel`: `"profile"`,
+  `"replay"` or `"off"`). The app leaves the replay, goes through the game's menus (Online, the player banner, the Race History card of
+  this race, View Results), hides the overlay and records the Race Results page (scrolled to the focus driver's row) and then the Rank
+  Breakdown tab (the podium, then the driver and safety rank lists), `direct.results_page_s` (5) and `direct.results_breakdown_s` (22)
+  seconds. The card is found from the replay library: online races (replays with a split number) that are newer than this one; the
+  profile shows the three newest only. It is only made when the game's profile is the focus driver (`direct.results_driver`, "Aaron
+  Frank"). `"replay"` records the replay's own standings panel instead. The clip is joined after the video in the finishing step (about
+  a minute longer; `dd plan` times are unchanged) and gets its own chapter in the YouTube description. Only in the normal (ffmpeg)
+  compose mode, not for the cinematic film. If the screens cannot be reached the video is made without them and a `WARNING:` says why.
+  The menu clicks are at fixed places measured at 3440x1440 and scaled by the window height; the game is left in its menus afterwards.
 - Races without a qualifying results file cannot show the reference lap: `dd plan` then says so. Use
   `{"direct":{"reference_lap":false}}` for that race (the live gap then compares with the driver's best race lap, and says "vs best lap"),
   and turn it back on afterwards.

@@ -368,6 +368,10 @@ def main(argv=None) -> int:
                 return "unknown"
         d.screen_state = screen_state
         d.set_telemetry = lambda on: gameui.set_speedo(d.lmu, on)
+        # the game stays in front afterwards: restoring the previous window can flip virtual desktops mid-recording
+        d.panel_click = lambda x, y: gameui.click_game_at(x, y, restore=False)
+        d.panel_scroll = lambda x, y, n: gameui.scroll_game_at(x, y, n, restore=False)
+        d.panel_picture, d.panel_toggle = picture, gameui.middle_click_game
         d.source = make_source(False, d.lmu.focus)
     app = create_app(d)
     try:                                              # lets the Claude plugin find (and start) this install

@@ -137,6 +137,83 @@ def middle_click_game() -> None:
         user32.SetForegroundWindow(prev_fg)
 
 
+MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
+
+
+REF_HEIGHT = 1440.0     # the game's web UI is laid out from the top-left and scales with the window height: positions
+#                         below are pixels measured on a 1440-pixel-high window (3440x1440) and scaled to the real one
+
+
+def _ref_point(hwnd, x: float, y: float) -> "wintypes.POINT":
+    r = wintypes.RECT()
+    user32.GetClientRect(hwnd, ctypes.byref(r))
+    k = r.bottom / REF_HEIGHT
+    pt = wintypes.POINT(int(x * k), int(y * k))
+    user32.ClientToScreen(hwnd, ctypes.byref(pt))
+    return pt
+
+
+def click_game_at(x: float, y: float, restore: bool = True) -> None:
+    """Left-click the point (x, y), in 1440p-window pixels from the top-left of the game window (the game's web UI sits
+    there at any size). Same care as middle_click_game: verified foreground, hover moves first (the web UI ignores a click without one),
+    cursor and focus put back afterwards."""
+    if sys.platform != "win32":
+        raise OSError("only supported on Windows")
+    hwnd = find_game_window()
+    if not hwnd:
+        raise RuntimeError("Le Mans Ultimate window not found")
+    prev_fg, prev_pos = user32.GetForegroundWindow(), wintypes.POINT()
+    user32.GetCursorPos(ctypes.byref(prev_pos))
+    if not _bring_to_front(hwnd):
+        raise RuntimeError("could not bring the game window to the front; no click was sent")
+    pt = _ref_point(hwnd, x, y)
+    for dx, dy in ((-40, -10), (-12, -3), (-4, 0), (0, 0)):
+        user32.SetCursorPos(pt.x + dx, pt.y + dy)
+        time.sleep(0.08)
+    time.sleep(0.25)
+    if user32.GetForegroundWindow() != hwnd:
+        raise RuntimeError("the game lost focus; no click was sent")
+    user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+    time.sleep(0.12)
+    user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+    time.sleep(0.3)
+    user32.SetCursorPos(prev_pos.x, prev_pos.y)
+    if restore and prev_fg and prev_fg != hwnd:     # not while recording: it can flip virtual desktops
+        user32.SetForegroundWindow(prev_fg)
+
+
+MOUSEEVENTF_WHEEL = 0x0800
+
+
+def scroll_game_at(x: float, y: float, ticks: int, restore: bool = True) -> None:
+    """Turn the mouse wheel over the point (x, y) of the game window (1440p-window pixels, see click_game_at); positive `ticks`
+    scroll the content down, negative up. Cursor and focus are put back afterwards."""
+    if sys.platform != "win32":
+        raise OSError("only supported on Windows")
+    hwnd = find_game_window()
+    if not hwnd:
+        raise RuntimeError("Le Mans Ultimate window not found")
+    prev_fg, prev_pos = user32.GetForegroundWindow(), wintypes.POINT()
+    user32.GetCursorPos(ctypes.byref(prev_pos))
+    if not _bring_to_front(hwnd):
+        raise RuntimeError("could not bring the game window to the front; nothing was scrolled")
+    pt = _ref_point(hwnd, x, y)
+    for dx, dy in ((-30, -8), (-8, -2), (0, 0)):
+        user32.SetCursorPos(pt.x + dx, pt.y + dy)
+        time.sleep(0.08)
+    time.sleep(0.2)
+    if user32.GetForegroundWindow() != hwnd:
+        raise RuntimeError("the game lost focus; nothing was scrolled")
+    step = -120 if ticks > 0 else 120                              # a wheel turn towards the user scrolls down
+    for _ in range(abs(int(ticks))):
+        user32.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, step & 0xFFFFFFFF, 0)
+        time.sleep(0.05)
+    time.sleep(0.2)
+    user32.SetCursorPos(prev_pos.x, prev_pos.y)
+    if restore and prev_fg and prev_fg != hwnd:     # not while recording: it can flip virtual desktops
+        user32.SetForegroundWindow(prev_fg)
+
+
 def ui_hidden(lmu: LMUClient) -> Optional[bool]:
     """True when the game reports every HUD component off, False when all on, None if mixed/unknown."""
     try:

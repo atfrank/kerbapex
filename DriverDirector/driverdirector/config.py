@@ -5,7 +5,7 @@ import json
 import os
 import re
 from pathlib import Path
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def data_dir() -> Path:
@@ -44,6 +44,11 @@ class DetectSettings(BaseModel):
 
 
 class DirectSettings(BaseModel):
+    @field_validator("results_panel", mode="before")
+    @classmethod
+    def _results_mode(cls, v):                       # older settings files hold true/false
+        return "profile" if v is True else "off" if v is False else v
+
     focus_driver: str = ""
     pace: str = "patient"              # patient | urgent
     max_inlays: int = 8
@@ -66,6 +71,11 @@ class DirectSettings(BaseModel):
     inlay_corner: str = "top_right"    # top_left | top_right | bottom_left | bottom_right
     play_latency: float = 0.3          # seconds between the play command and the replay moving
     overlay_delay_s: float = 0.0       # hold the leaderboard/overlay back by this much behind the picture (tuning)
+    results_panel: str = "profile"     # how the video ends: "profile" = the game's Race Results page and Rank Breakdown (menu: Online,
+    #                                    profile, Race History, View Results); "replay" = the replay's own standings panel; "off"
+    results_page_s: float = 5.0        # seconds each page of the results stays on screen
+    results_breakdown_s: float = 22.0  # seconds for the Rank Breakdown (it plays the podium, then settles on the rank lists)
+    results_driver: str = "Aaron Frank"    # whose profile the game is signed in with: the profile ending is only made for this driver
     exit_replay_after_record: bool = True   # leave the replay when recording ends, to free RAM for the voice
     hide_game_ui: str = "all"          # hide LMU's replay UI/HUD (our overlay replaces it): all | clips | off
     require_hidden_ui: bool = True     # refuse to start recording if the UI cannot be hidden (else only warn)

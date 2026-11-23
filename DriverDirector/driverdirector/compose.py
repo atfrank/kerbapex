@@ -245,15 +245,16 @@ def _cuts(total: float, chunk_s: float, windows: Sequence[tuple[float, float]]) 
     return list(zip(cuts, cuts[1:]))
 
 
-def _signature(main: str, inlays, t0: float, chunk_s: float, kw: dict) -> str:
+def _signature(main: str, inlays, t0: float, chunk_s: float, kw: dict, tail=None) -> str:
     st = os.stat(main)
-    body = {"main": [main, st.st_size, int(st.st_mtime)], "t0": round(t0, 3), "chunk": chunk_s,
+    body = {"main": [main, st.st_size, int(st.st_mtime)],
+            "tail": [tail[0], os.stat(tail[0]).st_size, tail[1]] if tail else None, "t0": round(t0, 3), "chunk": chunk_s,
             "kw": {k: v for k, v in kw.items() if k not in ("commentary", "windows", "voice_gain_db", "duck_db")},
             "inlays": [[i.path, i.offset, i.show_at, i.show_until, i.slow, list(i.names), i.replay] for i in inlays]}
     return hashlib.sha1(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def _compose_chunked(main, inlays, out, t0, encoders, progress, chunk_s, kw) -> str:
+def _compose_chunked(main, inlays, out, t0, encoders, progress, chunk_s, kw, tail=None) -> str:
     """The video in parts of about `chunk_s` seconds, joined without re-encoding, then the commentary mixed over the whole
     (a quick audio-only pass). A part that is finished stays on disk, so a failure part-way does not lose the work, and
     running it again carries on from the next part."""
@@ -262,7 +263,7 @@ def _compose_chunked(main, inlays, out, t0, encoders, progress, chunk_s, kw) -> 
     clips = [i for i in inlays if i.path]
     parts = _cuts(total, chunk_s, [(i.show_at - t0, i.show_until - t0) for i in clips])
     work = Path(out).with_suffix(".parts")
-    sig = _signature(main, clips, t0, chunk_s, kw)
+    sig = _signature(main, clips, t0, chunk_s, kw, tail)
     meta_path = work / "parts.json"
     meta: dict = {}
     try:
@@ -301,9 +302,27 @@ def _compose_chunked(main, inlays, out, t0, encoders, progress, chunk_s, kw) -> 
         meta["done"].append(k)
         meta_path.write_text(json.dumps(meta))
         done_len += c1 - c0
+    names = [f"part_{k:03d}.mp4" for k in range(len(parts))]
+    if tail:                                             # the results panel: encoded like the parts, joined on at the end
+        tf = work / "tail.mp4"
+        if not (meta.get("tail") and tf.is_file()):
+            if progress:
+                progress(0.95, "results panel")
+            errs: list[str] = []
+            for enc in ([meta["encoder"]] if meta["encoder"] else list(encoders or available_encoders())):
+                try:
+                    run(build_command(tail[0], [], str(tf), 0.0, encoder=enc, main_offset=tail[1]))
+                    meta["encoder"], meta["tail"] = enc, True
+                    meta_path.write_text(json.dumps(meta))
+                    break
+                except RuntimeError as e:
+                    errs.append(f"[{enc}] {str(e)[-400:]}")
+            else:
+                raise RuntimeError("all encoders failed:\n" + "\n".join(errs))
+        names.append("tail.mp4")
     listing = work / "parts.txt"
-    listing.write_text("".join("file '" + str(work / f"part_{k:03d}.mp4").replace("\\", "/").replace("'", "'\\''") + "'\n"
-                               for k in range(len(parts))), encoding="utf-8")
+    listing.write_text("".join("file '" + str(work / n).replace("\\", "/").replace("'", "'\\''") + "'\n" for n in names),
+                       encoding="utf-8")
     joined = str(work / "joined.mp4") if kw.get("commentary") else out
     if progress:
         progress(0.96, "joining the parts")
@@ -324,9 +343,10 @@ def compose(main: str, inlays: Sequence[Inlay], out: str, t0: float, encoders=No
     """Composite with the first encoder that works (GPU first, then CPU). `progress(fraction, note)` is called as it goes;
     a long video (over 1.5 x `chunk_s`) is made in parts that can be carried on after a failure."""
     Path(out).parent.mkdir(parents=True, exist_ok=True)
+    tail = kw.pop("tail", None)                  # (file, seconds to skip at its start): joined on after the video
     total = max(1.0, probe_duration(main) - kw.get("main_offset", 0.0))
-    if chunk_s and total > 1.5 * chunk_s:
-        return _compose_chunked(main, inlays, out, t0, encoders, progress, chunk_s, kw)
+    if tail or (chunk_s and total > 1.5 * chunk_s):
+        return _compose_chunked(main, inlays, out, t0, encoders, progress, chunk_s or total + 1.0, kw, tail)
     errors = []
     cb = (lambda fr: progress(fr, "")) if progress else None
     for enc in encoders or available_encoders():
