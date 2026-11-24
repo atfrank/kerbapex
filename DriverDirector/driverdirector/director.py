@@ -530,7 +530,7 @@ class Director:
     # menu: ONLINE, then the player banner at the top of the Online page opens the profile, whose Race History lists the newest
     # races as cards with a VIEW RESULTS button each. The results page opens on RACE RESULTS; the RANK BREAKDOWN tab plays the
     # podium and settles on the driver and safety rank lists.
-    MENU_ONLINE, MENU_PROFILE = (660, 571), (520, 150)
+    MENU_ONLINE, MENU_PROFILE = (660, 571), (790, 300)
     MENU_VIEW_RESULTS = (680, 1452, 2225)             # x of the VIEW RESULTS buttons of the first three race cards, y below
     MENU_VIEW_RESULTS_Y = 1359
     MENU_RANK_BREAKDOWN, MENU_RESULTS_LIST, MENU_ROWS_PER_TICK = (1509, 53), (1922, 834), 1.4
