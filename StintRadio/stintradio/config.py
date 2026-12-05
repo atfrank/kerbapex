@@ -76,6 +76,8 @@ class LiveSettings(BaseModel):
     ptt_mic: str = ""                # microphone name as Windows lists it; blank = the first one found
     ptt_language: str = ""             # spoken language code for the question (en, nl); blank = detect
     radio_effect: bool = True          # team-radio sound on the engineer's calls
+    natural_pacing: bool = True        # the engineer's cached phrases joined with trimmed silence and short natural pauses
+                                       # (after the name, between sentences) instead of butted together
     engineer_model: str = "eleven_multilingual_v2"   # ElevenLabs model for the engineer's sentences (truest to a cloned voice)
     voice: bool = True                 # say "brake in four, three, two, one, brake, second gear" before each braking point
     countdown_from: int = 4            # seconds before the reference's braking point the countdown starts (1..6)

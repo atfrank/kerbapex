@@ -47,6 +47,47 @@ def radio_filter(src: Path, out: Path, effect: bool = True, run=subprocess.run) 
     return out
 
 
+SILENCE = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.03"
+
+
+def pause_after(piece: str, last: bool = False) -> float:
+    """The breath after a phrase when cached phrases are joined: short after the driver's name, a little longer at the end of
+    a sentence, longest after a question or an exclamation; none after the last one."""
+    if last:
+        return 0.0
+    p = piece.rstrip()
+    if p.endswith(("?", "!")):
+        return 0.30
+    if p.endswith("."):
+        return 0.24
+    return 0.12                                              # "Bono," and anything without an end mark
+
+
+def join_filter(pauses: list[float]) -> str:
+    """ffmpeg filter that joins one input per phrase: each one's own leading and trailing silence trimmed (separately made
+    phrases carry uneven gaps), a soft 15 ms fade at both ends so no click, then the pause given for it."""
+    chains, labels = [], ""
+    for i, pad in enumerate(pauses):
+        c = (f"[{i}:a]aresample=44100,aformat=channel_layouts=mono,{SILENCE},areverse,{SILENCE},"
+             f"afade=t=in:d=0.015,areverse,afade=t=in:d=0.015")
+        if pad > 0:
+            c += f",apad=pad_dur={pad:.2f}"
+        chains.append(c + f"[p{i}]")
+        labels += f"[p{i}]"
+    return ";".join(chains) + f";{labels}concat=n={len(pauses)}:v=0:a=1[a]"
+
+
+def join_phrases(files: list[Path], pieces: list[str], out: Path, run=subprocess.run) -> Path:
+    """The phrases spoken as one sentence with natural pauses between them (a wav at `out`)."""
+    args = [_ff(), "-loglevel", "error", "-y"]
+    for f in files:
+        args += ["-f", "mp3", "-i", str(f)]
+    pauses = [pause_after(p, i == len(pieces) - 1) for i, p in enumerate(pieces)]
+    run(args + ["-filter_complex", join_filter(pauses), "-map", "[a]", "-ar", "44100", "-f", "wav", str(out)],
+        check=True, capture_output=True, creationflags=FLAGS)
+    return out
+
+
 def chatterbox_python() -> Optional[Path]:
     """The Python of LMU Director's Chatterbox runtime, if it is installed."""
     py = Path(os.environ.get("LOCALAPPDATA", "")) / "LMUTools" / "LMUDirector" / "Runtime" / "venv" / "Scripts" / "python.exe"
@@ -133,20 +174,24 @@ class ChatterboxVoice:
 
 class Radio:
     def __init__(self, engine: str = "elevenlabs", commentary_cfg=None, model: str = "eleven_flash_v2_5",
-                 effect: bool = True, rate: int = 2, post=None, run=subprocess.run, chatterbox: Optional[ChatterboxVoice] = None):
+                 effect: bool = True, rate: int = 2, post=None, run=subprocess.run, chatterbox: Optional[ChatterboxVoice] = None,
+                 natural: bool = True):
         self.driver = ""                                          # the name the engineer puts in front of some calls (set by the service)
+        self.natural = natural                                    # join cached phrases with trimmed silence and natural pauses
         self._eleven_off_until = 0.0                              # after a refusal for credits, ElevenLabs is not asked again for a while
         self.engine, self.cfg, self.model, self.effect, self.rate = engine, commentary_cfg, model, effect, rate
         self.post, self.run = post, run
         self.chatterbox = chatterbox
         self.errors: list[str] = []
+        self.pacing_error = ""                                    # why natural pacing was switched off (falls back to plain joins)
 
     def path_for(self, text: str) -> Path:
         if self.engine == "chatterbox":
             voice = "chatterbox" + (self.chatterbox.voice.name if self.chatterbox and self.chatterbox.voice else "")
         else:
             voice = self.cfg.elevenlabs_voice_id if self.engine == "elevenlabs" and self.cfg else f"windows{self.rate}"
-        h = hashlib.sha1(f"{voice}|{self.model}|{self.effect}|{text}".encode()).hexdigest()[:16]
+        paced = "|paced" if self.natural and self.engine == "elevenlabs" else ""     # only ElevenLabs clips are joined
+        h = hashlib.sha1(f"{voice}|{self.model}|{self.effect}{paced}|{text}".encode()).hexdigest()[:16]
         return radio_dir() / f"{h}.wav"
 
     def make(self, text: str) -> Optional[Path]:
@@ -212,14 +257,24 @@ class Radio:
         d = radio_dir() / "phrases"
         d.mkdir(parents=True, exist_ok=True)
         audio = b""
-        for part in self.pieces_of(text):
+        pieces, files = self.pieces_of(text), []
+        for part in pieces:
             key = hashlib.sha1(f"{self.cfg.elevenlabs_voice_id}|{self.model}|{part}".encode()).hexdigest()[:16]
             f = d / f"{key}.mp3"
             if not f.is_file():
                 tmp = f.with_suffix(".part")
                 self._eleven(part, tmp)
                 tmp.replace(f)                       # a phrase paid for stays, even if a later one of this sentence fails
+            files.append(f)
             audio += f.read_bytes()
+        if self.natural and not self.pacing_error and len(files) > 1:
+            joined = d / f"join-{threading.get_ident()}.wav"
+            try:
+                return join_phrases(files, pieces, joined, self.run).read_bytes()
+            except Exception as e:                   # never worse than before: the phrases butted together, and not tried
+                self.pacing_error = str(e)[:150] or "failed"         # again (the voice still works, so not a voice error)
+            finally:
+                joined.unlink(missing_ok=True)
         return audio
 
     def _eleven(self, text: str, raw: Path) -> None:

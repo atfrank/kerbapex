@@ -47,6 +47,7 @@ FIELDS = [
     ("live", "corner_guide", "Corner-guide laps", "number", None),
     ("live", "reference", "Race reference", "choice", ["leader", "best"]),
     ("live", "radio_effect", "Team-radio sound", "check", None),
+    ("live", "natural_pacing", "Natural voice pacing", "check", None),
     ("live", "ptt", "Push-to-talk questions", "check", None),
     ("live", "ptt_button", "Push-to-talk button", "text", None),
     ("live", "lan", "Laptop race page (LAN)", "check", None),

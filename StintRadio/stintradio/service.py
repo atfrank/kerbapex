@@ -161,7 +161,8 @@ class LiveService:
             engine = self._radio_engine()
             cb = (self._chatterbox or self._make_chatterbox()) if engine == "chatterbox" else None
             self.radio = Radio(engine, self.commentary_cfg, getattr(c, "engineer_model", "eleven_flash_v2_5"),
-                               getattr(c, "radio_effect", True), c.voice_rate, chatterbox=cb)
+                               getattr(c, "radio_effect", True), c.voice_rate, chatterbox=cb,
+                               natural=bool(getattr(c, "natural_pacing", True)))
             self.radio.driver = self._driver_name()
         else:
             self.engineer = self.radio = self.watch = None
