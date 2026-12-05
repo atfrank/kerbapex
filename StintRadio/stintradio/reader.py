@@ -103,8 +103,29 @@ class LiveReader:
         return None
 
     def session_info(self) -> Optional[dict]:
-        """Which session this is and whether the car is in the pit lane (RaceRoom only for now)."""
-        return None
+        """Which session this is (type 0 practice, 1 qualifying, 2 race, 3 warm-up, from rFactor 2's session number), laps done, time
+        left, the length of the session and whether the player's car is in the pit lane. None when the game gives nothing."""
+        try:
+            sb = self._read(self.lay.scoring_info, self.lay.structs["ScoringInfoV01"].size)
+            sn = lambda name: _num(sb, self.si[name][0], self.si[name][1])
+            session = sn("mSession")
+            nveh = max(0, min(sn("mNumVehicles"), 104))
+            me = None
+            for k in range(nveh):
+                vb = self._read(self.lay.vehicle_scoring + k * self.vs_size, self.vs_size)
+                if _num(vb, self.vs["mIsPlayer"][0], self.vs["mIsPlayer"][1]):
+                    me = (_num(vb, self.vs["mTotalLaps"][0], self.vs["mTotalLaps"][1]), bool(_num(vb, self.vs["mInPits"][0], self.vs["mInPits"][1])))
+                    break
+            if me is None:
+                return None
+            kind = 2 if session >= 10 else 3 if session == 9 else 1 if session >= 5 else 0
+            end, now = sn("mEndET"), sn("mCurrentET")
+            max_laps = sn("mMaxLaps")
+            return {"type": kind, "iteration": session, "phase": sn("mGamePhase"), "laps": me[0],
+                    "time_left": (end - now) if 0 < end < 1e6 else -1.0, "time_total": end if 0 < end < 1e6 else 0.0,
+                    "max_laps": max_laps if 0 < max_laps < 10_000 else 0, "in_pits": me[1], "pit_state": 0}
+        except (struct.error, TypeError, KeyError, ValueError):
+            return None
 
     def setup(self) -> dict:
         """The driver-adjustable car settings now (brake bias, ABS, ...), where the game shows them; {} if not."""

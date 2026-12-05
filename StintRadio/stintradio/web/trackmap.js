@@ -166,6 +166,23 @@ function mapFrame(now) {
     g.shadowBlur = 0;
   }
 
+  // the turn numbers, beside each apex on the outside of the bend, skipping any that would crowd one already placed
+  const ts = Math.max(10, Math.min(15, W / 24)), spots = [];
+  g.font = `700 ${ts}px 'Segoe UI Variable','Segoe UI',system-ui,sans-serif`;
+  g.textAlign = "center"; g.textBaseline = "middle";
+  for (const c of t.turns || []) {
+    const a = place(c.at - 25), p = place(c.at), b = place(c.at + 25);
+    if (!a || !p || !b) continue;
+    let vx = (a[0] + b[0]) / 2 - p[0], vy = (a[1] + b[1]) / 2 - p[1], n = Math.hypot(vx, vy);
+    if (n < 0.5) { vx = b[1] - a[1]; vy = a[0] - b[0]; n = Math.hypot(vx, vy) || 1; }
+    const x = p[0] - vx / n * ts * 1.15, y = p[1] - vy / n * ts * 1.15;
+    if (spots.some(o => Math.hypot(x - o[0], y - o[1]) < ts * 1.5)) continue;
+    spots.push([x, y]);
+    g.lineWidth = 3; g.strokeStyle = TH().halo; g.strokeText(String(c.n), x, y);
+    g.fillStyle = TH().other; g.fillText(String(c.n), x, y);
+  }
+  g.textAlign = "start"; g.textBaseline = "alphabetic";
+
   // a fading trail behind your car
   const drawn = L ? me : Math.max(t.from, Math.min(t.to, me));     // a part-lap drawing lags the car: wait at its tip
   let prev = place(drawn);

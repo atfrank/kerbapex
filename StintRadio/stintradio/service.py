@@ -60,6 +60,7 @@ class LiveService:
         self._said_focus: set = set()
         self._said_guide: set = set()
         self._chatterbox = None
+        self.unspoken: deque = deque(maxlen=4)   # (time, text) of calls the voice could not make: the overlay shows them as text
         self.coaching = True             # corner coaching on/off by voice (race calls and answers always stay on)
         self.recent_laps: dict = {}          # lap number -> the Lap just driven (last few; for the engineer's lookups)
         self.lap_log: list = []              # (lap number, time) of the laps completed this session
@@ -151,12 +152,13 @@ class LiveService:
             from .engineer import Engineer
             from .radio import Radio
             from .racewatch import RaceWatch
-            self.engineer = Engineer(driver=self._driver_name(), settle=int(getattr(c, "coach_laps", 5)))
+            self.engineer = Engineer(driver=self._driver_name(), settle=int(getattr(c, "coach_laps", 5)), plan_mode=bool(getattr(c, "lap_plan", True)))
             self.watch = RaceWatch(getattr(c, "talk", "normal"))
             engine = self._radio_engine()
             cb = (self._chatterbox or self._make_chatterbox()) if engine == "chatterbox" else None
             self.radio = Radio(engine, self.commentary_cfg, getattr(c, "engineer_model", "eleven_flash_v2_5"),
                                getattr(c, "radio_effect", True), c.voice_rate, chatterbox=cb)
+            self.radio.driver = self._driver_name()
         else:
             self.engineer = self.radio = self.watch = None
 
@@ -198,7 +200,7 @@ class LiveService:
                 name = ""
         return name.split()[0] if name else ""
 
-    CORNER_KINDS = {"guide", "focus", "habit", "debrief", "line", "praise", "shift", "experiment"}
+    CORNER_KINDS = {"plan", "guide", "focus", "habit", "debrief", "line", "praise", "shift", "experiment"}
 
     def quiet(self, secs: float = 3.0) -> bool:
         """True on a straight: off the brakes, and the next braking point of the reference is far enough away to say
@@ -239,7 +241,7 @@ class LiveService:
         def queue(path):
             if sp.epoch == epoch:               # not if the driver cut the engineer off while it was being made
                 sp.say_file(voice.master(path, drive), prio, exp, self.quiet if gated else None, m.kind)
-        self.radio.submit(m.text, queue)
+        self.radio.submit(m.text, queue, lambda: self.unspoken.append((time.monotonic(), m.text)))
 
     # ---- control --------------------------------------------------------------------------------------------------
     def _learn(self) -> bool:
@@ -400,6 +402,12 @@ class LiveService:
                         self.step_leader(self.reader.sample(self.leader["id"]))
             except Exception as e:                       # never let one bad read end the session
                 self.error = f"{type(e).__name__}: {e}"
+                try:                                      # the traceback, so the line that failed can be found
+                    import traceback
+                    with open(data_dir() / "errors.log", "a", encoding="utf-8") as f:
+                        f.write(time.strftime("%m-%d %H:%M:%S ") + traceback.format_exc() + "\n")
+                except Exception:
+                    pass
             time.sleep(max(0.0, period - (time.perf_counter() - t0)))
 
     def _use(self, ref, track: str, track_len: float, who: str = "") -> None:
@@ -529,7 +537,7 @@ class LiveService:
                             for m in self.engineer.approaching(fc.n, fc.name):
                                 self._radio(m, gated=False)
                 guide = getattr(self.cfg, "corner_guide", 0)
-                if self.engineer is not None and guide > 0:
+                if self.engineer is not None and guide > 0 and not self.engineer.plan_mode:
                     if self._guide_from is None:
                         self._guide_from = s.lap
                     if s.lap - self._guide_from < guide and s.speed > 60:
@@ -564,7 +572,7 @@ class LiveService:
                         note = self.coach.judge(cur, c, s.lap)
                         if note:
                             self.lap_obs.append(note)            # every corner, for the engineer's patterns
-                            if self.engineer is not None and self.coaching and not self.replaying:
+                            if self.engineer is not None and self.coaching and not self.replaying and not self.engineer.plan_mode:
                                 good = self.engineer.nailed(note, s.t)       # a corner done right: say so, with what was right
                                 if good is not None:
                                     self._radio(good)
@@ -625,7 +633,9 @@ class LiveService:
         self.rolling.clear()
         self._lap_pit = False
         if self.engineer is not None:
-            self.engineer = Engineer(driver=self._driver_name(), settle=int(getattr(self.cfg, "coach_laps", 5)))
+            self.engineer = Engineer(driver=self._driver_name(), settle=int(getattr(self.cfg, "coach_laps", 5)), plan_mode=bool(getattr(self.cfg, "lap_plan", True)))
+            if self.radio is not None:
+                self.radio.driver = self.engineer.driver
         if self.watch is not None:
             self.watch = RaceWatch(getattr(self.cfg, "talk", "normal"))
         if self.speaker is not None:
@@ -878,11 +888,19 @@ class LiveService:
         old = next((x for x in h if t_now - x[0] <= secs), h[0])
         return None if t_now - old[0] < 3 else round(now - old[k], 2)
 
+    CAPTION_S = 14.0
+
+    def caption(self) -> str:
+        """The latest call that could not be spoken (no voice credits), while it is still worth reading; '' otherwise."""
+        if self.unspoken and time.monotonic() - self.unspoken[-1][0] < self.CAPTION_S:
+            return self.unspoken[-1][1]
+        return ""
+
     def race_view(self) -> dict:
         """What a second screen needs during a race, in one small dict (the laptop page /race)."""
         with self.lock:
             s, snap, g = self.sample, self.snap, self.gaps
-            out = {"status": self.status, "error": self.error, "radio": self.said_text[-3:],
+            out = {"status": self.status, "error": self.error, "radio": self.said_text[-3:], "caption": self.caption(),
                    "coaching": self.coaching, "notes": [n.text for n in list(self.notes)[:2]]}
             if s is None:
                 return out
@@ -986,7 +1004,8 @@ class LiveService:
             if line is None:
                 return {}
             self._map_view = {"id": mid, "source": source, "track": s.track, **line,
-                              "zones": trackmap.braking_zones(self.coach.corners) if self.coach else []}
+                              "zones": trackmap.braking_zones(self.coach.corners) if self.coach else [],
+                              "turns": trackmap.turns(self.coach.corners) if self.coach else []}
             return self._map_view
 
     def _learn_sectors(self, track: str, lap) -> None:
@@ -1047,7 +1066,12 @@ class LiveService:
     def state(self, behind: float = 250.0, ahead: float = 450.0, step: float = 4.0) -> dict:
         with self.lock:
             s = self.sample
-            out = {"status": self.status, "error": self.error, "coaching": self.coaching, "ref": self.ref_info, "radio": self.said_text[-4:],
+            voice_err = ""
+            if self.radio is not None and self.radio.errors:        # sentences that could not be made are otherwise dropped silently
+                last = self.radio.errors[-1]
+                voice_err = ("Voice problem: the ElevenLabs account is out of credits, so only cached phrases are spoken "
+                             "(lap times, debriefs and tips need new ones)." if "quota_exceeded" in last else f"Voice problem: {last[:140]}")
+            out = {"status": self.status, "error": self.error or voice_err, "coaching": self.coaching, "ref": self.ref_info, "radio": self.said_text[-4:],
                    "radio_errors": (self.radio.errors[-3:] if self.radio is not None else []),
                    "notes": [n.__dict__ for n in list(self.notes)[:4]], "saved_laps": len(self.saved)}
             if s is None:

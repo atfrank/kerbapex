@@ -57,6 +57,12 @@ def braking_zones(corners: list) -> list[dict]:
             for c in corners if c.brake is not None]
 
 
+def turns(corners: list) -> list[dict]:
+    """Every corner's number and where its apex is, for the map's turn numbers (flat-out corners have no braking zone,
+    so they are not in braking_zones)."""
+    return [{"n": c.n, "at": round(c.apex, 1)} for c in corners]
+
+
 def around(snap: Optional[dict]) -> list[dict]:
     """The other cars for the map: lap distance, short name, place, whether directly ahead (-1) or behind (+1) in the
     order, in the pits or not."""

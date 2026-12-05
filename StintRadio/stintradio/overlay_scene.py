@@ -207,17 +207,51 @@ def next_lines(nx: Optional[dict]) -> tuple:
     return first, " · ".join(bits)
 
 
+def wrap(text: str, width: float, size: float) -> list:
+    """The text broken into lines that fit `width` at this size (a word longer than a line is cut)."""
+    per = max(4, int(width / (size * CHAR_W)))
+    lines, cur = [], ""
+    for word in text.split():
+        while len(word) > per:
+            if cur:
+                lines.append(cur)
+                cur = ""
+            lines.append(word[:per])
+            word = word[per:]
+        if cur and len(cur) + 1 + len(word) > per:
+            lines.append(cur)
+            cur = word
+        else:
+            cur = f"{cur} {word}".strip()
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def wrapped_items(text: str, box: tuple, size: float, align: str, fill: tuple, halo: tuple, max_lines: int = 99) -> list:
+    """The text as lines of one fixed size, wrapped to the box; lines past the bottom of the box are dropped, never shrunk."""
+    x, y, w, h = box
+    step = size * 1.2
+    lines = wrap(text, w, size)[:max(1, min(max_lines, int(h // step) or 1))]
+    return [_text(ln, (x, y + i * step, w, step), size, align, fill, halo) for i, ln in enumerate(lines)]
+
+
 def focus_items(box: Optional[tuple], rows: list, th: dict, u: float) -> list:
-    """The corners to work on, worst first: "T5  brake 10 m later  0.31 s"."""
+    """The corners to work on, worst first: "T5  brake 10 m later". The writing is one size however much there is of it: it wraps,
+    and what does not fit is left out."""
     if not box or not rows or box[3] < u * 3:
         return []
     x, y, w, h = box
-    n = min(len(rows), 3)
-    line = h / (n + 1)
-    items = [_text("WORK ON", (x, y, w, line), min(line * 0.85, u * 3.0), "left", th["dim"], th["halo"])]
-    for i, r in enumerate(rows[:n]):
-        text = f"T{r.get('n', '?')}  {r.get('tip', '')}  {float(r.get('loss', 0.0)):.2f} s"
-        items.append(_text(text, (x, y + (i + 1) * line, w, line), min(fit_size(text, w, line * 0.95), u * 4.4), "left", th["ink"], th["halo"]))
+    size = max(9.0, min(u * 2.9, h / 5.6))      # set by the window, never by how much there is to say
+    items = [_text("WORK ON", (x, y, w, size * 1.25), size * 0.85, "left", th["dim"], th["halo"])]
+    top = y + size * 1.35
+    for r in rows[:3]:
+        text = f"T{r.get('n', '?')}  {r.get('tip', '')}"
+        got = wrapped_items(text, (x, top, w, y + h - top), size, "left", th["ink"], th["halo"], 3)
+        if not got:
+            break
+        items += got
+        top += len(got) * size * 1.2 + size * 0.2
     return items
 
 
@@ -270,6 +304,7 @@ class Model:
     def __init__(self) -> None:
         self.track, self.me, self.cars, self.delta, self.sectors, self.focus = None, None, {}, None, None, []
         self.missed, self.map_id = 0, None
+        self.caption = ""                             # a call the voice could not speak, shown as text for a few seconds
 
     @property
     def stale(self) -> bool:
@@ -288,6 +323,7 @@ class Model:
 
     def apply(self, s: Optional[dict], now: float) -> None:
         """One answer of /api/race (None when it could not be read)."""
+        self.caption = (s or {}).get("caption", "") or ""
         if not s or not s.get("track"):
             self.missed += 1
             return
@@ -462,6 +498,29 @@ def car_labels(labels: list, taken: list, w: int, size: float) -> list:
     return out
 
 
+def turn_spots(t: dict, view: Callable, size: float) -> list:
+    """(number, x, y) for each turn's label: beside the apex on the outside of the bend, so it never sits on the line, and
+    dropped when it would land on a label already placed (an esses' worth of corners cannot all be named at this size)."""
+    place = lambda d: (lambda p: p and view(p))(spot(t, d))
+    out = []
+    for c in t.get("turns") or []:
+        d = c["at"]
+        a, p, b = place(d - 25), place(d), place(d + 25)
+        if not (a and p and b):
+            continue
+        vx, vy = (a[0] + b[0]) / 2 - p[0], (a[1] + b[1]) / 2 - p[1]      # towards the inside of the bend
+        n = math.hypot(vx, vy)
+        if n < 0.5:                                                      # a straight: either side will do
+            vx, vy = -(b[1] - a[1]), b[0] - a[0]
+            n = math.hypot(vx, vy) or 1.0
+            vx, vy = -vx, -vy
+        x, y = p[0] - vx / n * size * 1.15, p[1] - vy / n * size * 1.15
+        if any(math.hypot(x - o[1], y - o[2]) < size * 1.5 for o in out):
+            continue
+        out.append((c["n"], x, y))
+    return out
+
+
 def map_items(model: Model, box: tuple, view: Callable, w: int, u: float, th: dict) -> list:
     """What moves on the map: the braking zones, your trail, the cars and their names."""
     t, me = model.track, model.me.shown
@@ -479,6 +538,9 @@ def map_items(model: Model, box: tuple, view: Callable, w: int, u: float, th: di
             items.append(("line", pts, False, ZONE + (round(90 * lit),), 9 + 9 * lit))
         items.append(("line", pts, False, DARK[:3] + (200,), 7 + 4 * lit))
         items.append(("line", pts, False, ZONE + (round(150 + 105 * lit),), 4 + 4 * lit))
+    tsize = max(13.0, u * 2.6)
+    for n, x, y in turn_spots(t, view, tsize):    # the turn numbers, under the cars and the trail
+        items.append(_text(str(n), (x - tsize, y - tsize * 0.7, tsize * 2, tsize * 1.4), tsize, "center", th["ink"], th["halo"]))
     drawn = me if lap else max(t["from"], min(t["to"], me))     # a part-lap drawing lags the car: wait at its tip
     prev = place(drawn)
     for k in range(1, 17):                        # a fading trail behind your car
@@ -555,6 +617,16 @@ def dynamic_items(model: Model, w: int, h: int, theme: str, edit: bool = False) 
         mx, my, mw, mh = lay["map"]
         items.append(_text("The map draws itself as you drive", (mx, my, mw, mh), fit_size("The map draws itself as you drive", mw, lay["u"] * 2.2),
                            "center", th["ink"], th["halo"]))
+    if model.caption:                                         # the engineer's words as text when the voice could not make them
+        u, pad = lay["u"], lay["u"] * 2.6
+        size = max(11.0, u * 2.8)
+        lines = wrap(model.caption, w - 2 * pad - size, size)[:4]
+        bh = size * 1.25 * len(lines) + size * 0.8
+        box = (pad, h - pad - bh, w - 2 * pad, bh)
+        items.append(("rect", box[0], box[1], box[2], box[3], size * 0.5, th["chip"], th["warn"], max(1.0, size * 0.1), False))
+        for i, ln in enumerate(lines):
+            items.append(("text", ln, box[0] + size * 0.5, box[1] + size * 0.4 + i * size * 1.25, box[2] - size, size * 1.25, size, "bold",
+                          "center", th["ink"], None, 0))
     if model.stale:
         size = max(9.0, lay["u"] * 1.9)
         items.append(_text("last data", (w - size * 6 - lay["u"] * 3, lay["u"] * 2, size * 6, size * 1.5), size, "right", th["warn"], th["halo"]))

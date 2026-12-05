@@ -1067,7 +1067,7 @@ def test_voice_command_stops_and_starts_corner_coaching(tmp_path):
     from stintradio.engineer import Msg
     svc = LiveService(str(tmp_path))
     spoken = []
-    svc.radio = NS(submit=lambda text, cb: spoken.append(text))
+    svc.radio = NS(submit=lambda text, cb, failed=None: spoken.append(text))
     svc.speaker = NS(epoch=0, interrupt=lambda: None)
     svc.coaching = False
     svc._radio(Msg("Turn three, fast right.", kind="guide"))
@@ -1643,3 +1643,14 @@ def test_overlay_windows_take_over_a_layout_set_from_the_control_panel():
     assert not lay.adopt(default, now=lay.quiet_until + 9)                   # never while the user drags it
     assert clean_geom({"anchor": "nowhere", "w": 1, "h": 1, "dx": 0, "dy": 0}) is None
     assert clean_geom({"anchor": "top-left", "w": 99999, "h": 5, "dx": -4, "dy": "7"}) == {"anchor": "top-left", "w": 1800, "h": 160, "dx": 0, "dy": 7}
+
+
+def test_the_lap_plan_comes_at_the_lap_start_and_the_corner_calls_stop():
+    from stintradio.engineer import Engineer
+    e = Engineer(driver="Aaron", plan_mode=True)
+    for lap in (1, 2):
+        msgs = e.lap_done(104.0, 103.0, "leader", None, [_note(lap, 4, 0.25, my_gear=3, ref_gear=2), _note(lap, 7, 0.2)])
+    plan = [m for m in msgs if m.kind == "plan"]
+    assert len(plan) == 1 and plan[0].text.startswith("Aaron, for the upcoming lap, try ")
+    assert "second gear in" in plan[0].text and not any(m.kind in ("habit", "debrief") for m in msgs)
+    assert e.approaching(4, "corner four") == []

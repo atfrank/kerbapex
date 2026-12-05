@@ -93,6 +93,8 @@ class Engineer:
     _praise_lap: int = -1
     _praise_t: float = -1e9
     _said_lap: dict = field(default_factory=dict)    # (kind, corner number) -> lap it was last said
+    plan_mode: bool = False               # coaching comes as one plan at the start of each lap, not corner by corner
+    plan: list = field(default_factory=list)         # the things to try this lap: [{n, name, text}]
 
     def __post_init__(self):
         self.rng = random.Random(self.seed)
@@ -119,6 +121,35 @@ class Engineer:
     # ---- after each lap ------------------------------------------------------------------------------------------
     def lap_done(self, lap_time: float, ref_time: Optional[float], ref_source: str, best_before: Optional[float],
                  notes: list) -> list[Msg]:
+        out = self._lap_done(lap_time, ref_time, ref_source, best_before, notes)
+        if not self.plan_mode:
+            return out
+        self.plan = self.make_plan(notes)
+        out = [m for m in out if m.kind not in ("habit", "debrief")]       # the plan says it, once, for the lap ahead
+        text = plan_text(self.driver, [p["text"] for p in self.plan])
+        if text:
+            out.append(Msg(text, priority=1, expires=30.0, kind="plan"))
+        return out
+
+    def make_plan(self, notes: list, k: int = 3) -> list:
+        """Up to k things to try on the coming lap, the costliest first: the habits seen lap after lap, then the corners that lost
+        the most last lap."""
+        plan, seen = [], set()
+        for i in self.patterns():
+            if i["corner"] in seen:
+                continue
+            seen.add(i["corner"])
+            plan.append({"n": i["corner"], "name": i["name"], "text": plan_item(i["tip"], i["name"])})
+        for n in sorted((n for n in notes if n.delta >= 0.08), key=lambda n: -n.delta):
+            num = n.n or _corner_no(n.corner)
+            if num in seen:
+                continue
+            seen.add(num)
+            plan.append({"n": num, "name": n.corner.replace("corner", "turn"), "text": plan_item(_tip(n), n.corner.replace("corner", "turn"))})
+        return plan[:k]
+
+    def _lap_done(self, lap_time: float, ref_time: Optional[float], ref_source: str, best_before: Optional[float],
+                  notes: list) -> list[Msg]:
         """The lap debrief: time, the delta, then the one corner that cost the most, and what to try next lap."""
         self._laps += 1
         out: list[Msg] = []
@@ -306,7 +337,7 @@ class Engineer:
 
     def approaching(self, corner_no: int, name: str) -> list[Msg]:
         """A few seconds before the focus corner: the one thing to do differently."""
-        if corner_no != self.focus or not self.focus_tip:
+        if corner_no != self.focus or not self.focus_tip or self.plan_mode:
             return []
         settled = self._laps > self.settle
         if self._laps - self._tip_lap.get(corner_no, -9) < (3 if settled else 2):    # every other lap at most: every lap is noise
@@ -510,6 +541,25 @@ BIG_LOSS = 0.25            # settled in: the biggest-loss debrief is only said f
 WIDE_M = 2.0               # metres outside the reference line at the apex
 EARLY_TURN_M = 2.5         # metres inside the reference line before the corner, then wide: turned in early
 LATE_THROTTLE_M = 12.0     # metres later than the reference onto the power
+
+
+def plan_item(tip: str, name: str) -> str:
+    """One thing to try, as an instruction with its corner: "brake a bit later in turn five"."""
+    t = tip.strip().rstrip(".")
+    for lead in ("try to ", "try ", "you can "):
+        if t.lower().startswith(lead):
+            t = t[len(lead):]
+            break
+    return f"{t} {'of' if 'exit' in t else 'in'} {name}"
+
+
+def plan_text(driver: str, items: list) -> str:
+    """The spoken plan: Aaron, for the upcoming lap, try X, Y and Z."""
+    if not items:
+        return ""
+    who = f"{driver}, for" if driver else "For"
+    body = items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+    return f"{who} the upcoming lap, try {body}."
 
 
 def say_tenths(t: float) -> str:

@@ -8,6 +8,22 @@ from pydantic import BaseModel, Field
 
 
 def data_dir() -> Path:
+    """Where settings, laps, history and cached voice live. Normally the StintRadio folder in AppData, but a process started from inside
+    the Claude desktop app sees a private copy of AppData, so the same app would run on different settings and history
+    depending on who launched it. STINTRADIO_DATA, or a data_dir.txt next to the stintradio package holding a folder
+    path, pins one folder for every launcher."""
+    pinned = os.environ.get("STINTRADIO_DATA", "").strip()
+    if pinned.lower() == "off":                    # tests: use APPDATA as set, whatever data_dir.txt says
+        pinned = ""
+    elif not pinned:
+        try:
+            pinned = (Path(__file__).resolve().parent.parent / "data_dir.txt").read_text(encoding="utf-8").strip()
+        except OSError:
+            pinned = ""
+    if pinned and pinned.lower() != "off":
+        p = Path(pinned)
+        p.mkdir(parents=True, exist_ok=True)
+        return p
     base = os.environ.get("APPDATA") or str(Path.home() / ".config")
     p = Path(base) / "StintRadio"
     p.mkdir(parents=True, exist_ok=True)
@@ -33,6 +49,7 @@ class LiveSettings(BaseModel):
                                        # straights only | countdown: a countdown before every braking point
     countdown: str = "focus"           # engineer style: focus (only the corner to work on) | all | off
     talk: str = "normal"               # how much the engineer says unprompted: quiet (urgent calls only) | normal | chatty
+    lap_plan: bool = True              # engineer style: the coaching comes once at the start of each lap ("Aaron, for the upcoming lap, try ..."), not corner by corner
     corner_guide: int = 3              # engineer style: name and describe every corner before it ("Turn three, fast right.") for this many laps
                                        # once a reference lap exists, for a driver who does not know the track yet; 0 = off
     briefing: bool = True              # engineer style: before each session (practice, qualifying, race) a short briefing from your earlier

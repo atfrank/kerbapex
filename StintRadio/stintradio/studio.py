@@ -4,7 +4,7 @@ The video is DriverDirector's standard one (cockpit view from inside the car as 
 leaderboard, title and fades). With coaching on, a second StintRadio (port 6421, its own settings, saving nothing) replays the
 recording KerbApex made while you drove that race, slaved to the game replay (see sessionreplay.py). It shows the KerbApex
 overlay as a browser source in the OBS scene and speaks as the engineer; OBS records both with the game. For the second pass
-(other views in a box) it is stopped again.
+(the box) it is started again, because the video's game sound is that pass's.
 
     python -m stintradio studio list
     python -m stintradio studio make "<replay name>" [--no-coaching] [--start M --minutes M]
@@ -89,11 +89,17 @@ def _api(port: int, method: str, path: str, body: Optional[dict] = None, timeout
 
 def video_command(session: str, python: Optional[str] = None) -> list:
     from .gui import windowless
+    venv = Path(__file__).resolve().parent.parent / ".venv" / "Scripts" / "python.exe"
+    if python is None and venv.exists() and Path(sys.executable).resolve() != venv.resolve():
+        python = str(venv)   # the caller may be another environment (DriverDirector's) without StintRadio's packages
     return [windowless(python or sys.executable), "-m", "stintradio", "--video", session, "--port", str(VIDEO_PORT)]
 
 
 def start_engineer(session: str, log: Callable[[str], None] = print) -> bool:
     """Start the second StintRadio on the recording and switch its engineer on (it waits for the game's replay)."""
+    if _api(VIDEO_PORT, "GET", "/api/health") is not None:
+        stop_engineer()                                 # one left behind by a killed run would play the wrong race
+        time.sleep(1.5)
     if _api(VIDEO_PORT, "GET", "/api/health") is None:
         subprocess.Popen(video_command(session), cwd=str(Path(__file__).resolve().parent.parent), stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=DETACHED | NO_WINDOW)
@@ -125,8 +131,27 @@ def find_recording(replay: dict) -> Optional[str]:
     return sessionreplay.find_session(sessions_dir(), replay["name"], replay["minutes"], place_number(replay["place"]), replay.get("car", ""))
 
 
+def screen_problem() -> Optional[str]:
+    """Why a video cannot be made on this screen, or None. The game window is driven by clicks at fixed places, so the desktop must
+    be the PC's own full screen: a remote session with a smaller desktop puts the window off screen and the replay never opens."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+    u = ctypes.windll.user32
+    u.SetProcessDPIAware()
+    w, h = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
+    if w < 2560 or h < 1200:
+        return (f"The desktop is {w}x{h} (a remote session?). Videos need the PC's own screen (3440x1440 here): "
+                "close the remote session or set it to the full size, then try again.")
+    return None
+
+
 def make(replay: dict, coaching: bool = True, extra: Optional[list] = None, log: Callable[[str], None] = print) -> Optional[str]:
     """Make the video of one replay (a row of list_replays). Returns the finished video's path, or None."""
+    problem = screen_problem()
+    if problem:
+        log(problem)
+        return None
     session = find_recording(replay) if coaching else None
     if coaching and session is None:
         log("There is no KerbApex recording of that race (it was driven before recording began, or on another PC): "
@@ -148,7 +173,9 @@ def make(replay: dict, coaching: bool = True, extra: Optional[list] = None, log:
             log(line)
             video = video_from(line) or video
             if session and line.startswith("second pass"):
-                stop_engineer()                         # the box of other views has no engineer and no overlay
+                # the video's sound is the second pass's (the cockpit's), so the engineer speaks again over it; no overlay in the box
+                stop_engineer()
+                start_engineer(session, log)
         code = p.wait()
     finally:
         if session:

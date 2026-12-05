@@ -554,7 +554,7 @@ def test_the_overlay_shows_the_next_turn_and_the_three_corners_to_work_on(w, h):
     t = texts(sc.dynamic_items(m, w, h, "dark"))
     assert any(x.startswith("TURN 5") for x in t)                                        # the upcoming turn, always
     if lay["focus"]:                                                                    # the list, wherever the shape has room for it
-        assert "WORK ON" in t and any(x.startswith("T5  brake 10 m later  0.31 s") for x in t) and any(x.startswith("T2  use 3rd gear") for x in t)
+        assert "WORK ON" in t and any(x.startswith("T5 brake") for x in t) and any(x.startswith("T2 use 3rd") for x in t)
     else:
         assert w / h >= 3 or lay["next"][3] < lay["u"] * 9                              # only a very short block goes without
     for it in sc.dynamic_items(m, w, h, "dark"):
@@ -616,3 +616,21 @@ def test_overlay_stays_behind_other_windows(monkeypatch):
     a = argparse.Namespace(url="http://x/overlay", size="640x420", png=None, game="raceroom", corner="top-right", margin=24, reset=False, opacity=None)
     nat.run(a)
     assert seen[:3] == ["show", "hide", "show"]
+
+
+def test_turn_numbers_sit_outside_the_bend_and_crowded_ones_are_dropped():
+    import math
+    from stintradio import overlay_scene as S
+    pts = [(math.cos(i / 100 * 2 * math.pi) * 100, math.sin(i / 100 * 2 * math.pi) * 50) for i in range(100)]
+    t = {"pts": pts, "closed": True, "from": 0, "to": 1000.0,
+         "turns": [{"n": 1, "at": 100}, {"n": 2, "at": 105}, {"n": 3, "at": 600}]}
+    spots = S.turn_spots(t, S.fit(pts, (0, 0, 300, 150)), 12)
+    assert [s[0] for s in spots] == [1, 3]
+
+
+def test_the_writing_is_one_size_however_long_it_is_and_wraps():
+    short = sc.focus_items((0, 0, 300, 200), [{"n": 5, "tip": "brake later"}], sc.THEMES["dark"], 6.0)
+    long = sc.focus_items((0, 0, 300, 200), [{"n": 5, "tip": "brake a lot later and carry more speed through the middle of the corner"}], sc.THEMES["dark"], 6.0)
+    size = lambda items: {it[6] for it in items if it[1] != "WORK ON"}
+    assert size(short) == size(long) and len(long) > len(short)
+    assert all(len(l) * 6.0 * 2.9 * sc.CHAR_W <= 300 + 1 for l in sc.wrap("a lot of words that need to go onto several lines", 300, 17.4))

@@ -71,9 +71,12 @@ def find_session(folder: Path, replay_name: str, minutes: float, place: int, car
             continue
         if car and _slug(car) != _slug(d["car"]):
             continue
-        if d["place"] != place or d["minutes"] < minutes - 1.0:       # the same finish, and a recording at least as long as the replay
+        if d["minutes"] < minutes - 1.0:                              # a recording at least as long as the replay
             continue
-        score = d["minutes"] - minutes                                # a recording also holds the time before the start and after the flag
+        off = abs(d["place"] - place)                                 # the same finish; one place out is accepted when the length agrees
+        if off > 1 or (off == 1 and d["minutes"] - minutes > 0.6):    # (the recording's last standing and the replay's result can differ by one)
+            continue
+        score = d["minutes"] - minutes + off * 100                    # a recording also holds the time before the start and after the flag
         if score < best_score:
             best, best_score = d["path"], score
     return best

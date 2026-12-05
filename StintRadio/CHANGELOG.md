@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Lap plan** (`live.lap_plan`, on by default): the engineer gives one plan at the start of each lap ("for the upcoming lap, try ...", up to three things: repeated habits first, then the costliest corners) instead of coaching corner by corner.
+- **Cheaper voice**: sentences are spoken from cached phrases (the driver's name, each sentence), so only new phrases are paid for. When ElevenLabs refuses for credits, it is not asked again for five minutes and the line is shown on the overlay.
+- **One data folder**: `STINTRADIO_DATA` or a `data_dir.txt` beside the package pins where settings, laps and history live, whoever starts StintRadio.
 - **Videos: the overlay and the engineer were stale for the first minutes.** A recording holds qualifying before the race and the race starts on a grid behind the line, so the first lap mapped to the wrong moment. The race is now picked out of the recording and the grid counted as metres behind the line. A replay reports no cars while its records are filled, so cars are found by name. Until the replay shows its cars, the overlay draws nothing (no "last data" glass).
 - **The game is turned down while the engineer speaks** (`ducking.py`, setting `live.duck_game_db`, 9 dB; 0 = off): only the game's own volume in Windows' mixer, put back a moment after the last word, and mended at the next start if a crash left it low. Videos get the same, so the voice is clear.
 - **Videos show the native overlay**: the picture the overlay window draws (`/overlay_native`, painted by StintRadio, shown in OBS as a browser source) instead of the web page's older look.

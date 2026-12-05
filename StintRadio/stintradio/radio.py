@@ -4,9 +4,11 @@ so a repeated call costs nothing the second time. Making it runs in the backgrou
 from __future__ import annotations
 
 import hashlib
+import time
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -132,6 +134,8 @@ class ChatterboxVoice:
 class Radio:
     def __init__(self, engine: str = "elevenlabs", commentary_cfg=None, model: str = "eleven_flash_v2_5",
                  effect: bool = True, rate: int = 2, post=None, run=subprocess.run, chatterbox: Optional[ChatterboxVoice] = None):
+        self.driver = ""                                          # the name the engineer puts in front of some calls (set by the service)
+        self._eleven_off_until = 0.0                              # after a refusal for credits, ElevenLabs is not asked again for a while
         self.engine, self.cfg, self.model, self.effect, self.rate = engine, commentary_cfg, model, effect, rate
         self.post, self.run = post, run
         self.chatterbox = chatterbox
@@ -169,9 +173,14 @@ class Radio:
                     self.errors.append("no ElevenLabs voice settings")
                     return None
                 try:
-                    self._eleven(text, raw)
-                except Exception as e:                   # the user's voice or nothing
-                    self.errors.append(str(e)[:200])
+                    if time.monotonic() < self._eleven_off_until:
+                        raise RuntimeError("ElevenLabs paused after a refusal")
+                    raw.write_bytes(self._pieces(text))
+                except Exception as e:                   # the user's voice or nothing (the service then shows the sentence on the overlay)
+                    if "paused" not in str(e):
+                        self.errors.append(str(e)[:200])
+                    if any(k in str(e) for k in ("quota_exceeded", " 401", " 403")):
+                        self._eleven_off_until = time.monotonic() + 300.0       # no credits: do not ask again for five minutes
                     return None
             else:
                 self._windows(text, raw)                 # only when the Windows voice was chosen on purpose
@@ -182,6 +191,36 @@ class Radio:
             return None
         finally:
             raw.unlink(missing_ok=True)
+
+    def pieces_of(self, text: str) -> list:
+        """The sentence cut into phrases that come back again and again: the driver's name, then each sentence. Each is paid for
+        once and kept, so a lap debrief only costs what is new in it (the lap time) and "Bono, brake later." costs nothing if
+        "Brake later." is already there."""
+        parts, rest = [], text.strip()
+        d = (self.driver or "").strip()
+        if d and rest.lower().startswith(d.lower() + ", "):
+            parts.append(rest[:len(d)] + ",")
+            rest = rest[len(d) + 2:]
+        for s in re.split(r"(?<=[.!?])\s+", rest):
+            s = s.strip()
+            if s:
+                parts.append(s if s[:2].isupper() else s[:1].upper() + s[1:])
+        return parts or [text]
+
+    def _pieces(self, text: str) -> bytes:
+        """The spoken audio of `text` from cached phrases, asking ElevenLabs only for phrases not heard before (mp3 frames join as they are)."""
+        d = radio_dir() / "phrases"
+        d.mkdir(parents=True, exist_ok=True)
+        audio = b""
+        for part in self.pieces_of(text):
+            key = hashlib.sha1(f"{self.cfg.elevenlabs_voice_id}|{self.model}|{part}".encode()).hexdigest()[:16]
+            f = d / f"{key}.mp3"
+            if not f.is_file():
+                tmp = f.with_suffix(".part")
+                self._eleven(part, tmp)
+                tmp.replace(f)                       # a phrase paid for stays, even if a later one of this sentence fails
+            audio += f.read_bytes()
+        return audio
 
     def _eleven(self, text: str, raw: Path) -> None:
         from driverdirector import tts
@@ -203,10 +242,12 @@ class Radio:
                  check=True, capture_output=True, creationflags=FLAGS)
         raw.with_suffix(".wav").replace(raw)
 
-    def submit(self, text: str, done: Callable[[Path], None]) -> None:
-        """Make the clip in the background and hand it to `done` when it is ready."""
+    def submit(self, text: str, done: Callable[[Path], None], failed: Optional[Callable[[], None]] = None) -> None:
+        """Make the clip in the background and hand it to `done` when it is ready (`failed` if no voice could make it)."""
         def work():
             p = self.make(text)
             if p is not None:
                 done(p)
+            elif failed is not None:
+                failed()
         threading.Thread(target=work, daemon=True).start()
