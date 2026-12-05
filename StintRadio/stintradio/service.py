@@ -124,7 +124,10 @@ class LiveService:
         self._setup_busy = False
         self.last_setup: dict = {}
         self.pit_plan = None                       # the next stop's plan, changed by radio (pitmenu.py)
-        self.pit_writer = None                     # sets the game's pit menu: none is verified, so nothing is sent to the game
+        self.pit_writer = None                     # sets the game's pit menu (LMU, live.pit_menu_write); None: the driver sets it
+        if getattr(self.cfg, "pit_menu_write", False) and getattr(self.cfg, "game", "") != "replay":
+            from .pitmenu import LmuMenuWriter
+            self.pit_writer = LmuMenuWriter(lambda: self.snap)
         self._lap_pit = False                      # the lap in progress included the pit lane: it is not judged or saved
         self._brief_pending: Optional[dict] = None # a briefing is due when the car stands on the grid
 

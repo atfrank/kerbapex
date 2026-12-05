@@ -329,7 +329,7 @@ def pit_facts(svc, snap, w) -> str:
     out.append("Not known to the engineer: the time a stop costs in the pit lane, tyre compound choices and which stops rivals make.")
     try:
         from .pitmenu import fact
-        out.append(fact(getattr(svc, "pit_plan", None)))
+        out.append(fact(getattr(svc, "pit_plan", None), getattr(svc, "pit_writer", None) is not None))
     except Exception:                                  # never let it stop an answer
         pass
     return " ".join(out)

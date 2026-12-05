@@ -101,6 +101,125 @@ class MenuWriter(Protocol):
     def read(self) -> dict: ...         # {"fuel_l": float|None, "compound": str, "wheels": tuple|None}
 
 
+LMU_MENU = "http://127.0.0.1:6397/rest/garage/PitMenu/"
+PMC_DAMAGE, PMC_VE, PMC_FUEL_RATIO, PMC_TIRES = 2, 6, 7, 8
+PMC_WHEEL = {"FL": 13, "FR": 14, "RL": 15, "RR": 16}
+
+
+def _http_json(url: str, body=None, timeout: float = 3.0):
+    import json
+    import urllib.request
+    data = None if body is None else json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(url, data, {"Content-Type": "application/json"} if data else {},
+                                 method="GET" if data is None else "POST")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+    return json.loads(raw) if raw.strip() else None
+
+
+class LmuMenuWriter:
+    """Le Mans Ultimate's pit menu, set the way the game's own UI sets it (Bin/UI.zip, app js: `getPitMenu` GETs
+    PitMenu/receivePitMenu, a list of {"PMC Value", "name", "currentSetting", "default", "settings": [{"text"}]};
+    `updatePitMenuEntry` POSTs PitMenu/loadPitMenu with `[entry]`, the entry as read with only currentSetting changed).
+    Nothing else is ever sent: every entry posted comes from a fresh read, with an index inside its own list.
+
+    Fuel: cars with virtual energy are refuelled by the VIRTUAL ENERGY entry (the level to fill to, 0-100 %); the FUEL
+    RATIO entry is litres per percent. Litres to add become a level: the energy now plus litres / ratio."""
+
+    def __init__(self, snap=lambda: None, http=_http_json):
+        self.snap, self.http = snap, http
+        self.expect: dict = {}                 # PMC value -> index written, for the read-back
+
+    def menu(self) -> list:
+        m = self.http(LMU_MENU + "receivePitMenu")
+        if not isinstance(m, list):
+            raise RuntimeError("the game gave no pit menu")
+        return m
+
+    @staticmethod
+    def entry(menu: list, pmc: int) -> Optional[dict]:
+        return next((e for e in menu if isinstance(e, dict) and e.get("PMC Value") == pmc), None)
+
+    @staticmethod
+    def texts(e: dict) -> list:
+        return [str(s.get("text", "")).strip() for s in e.get("settings") or []]
+
+    def _set(self, e: dict, idx: int) -> None:
+        if not (0 <= idx < len(e.get("settings") or [])):
+            raise ValueError(f"no choice {idx} for {e.get('name')}")
+        self.expect[e["PMC Value"]] = idx
+        if e.get("currentSetting") == idx:
+            return
+        self.http(LMU_MENU + "loadPitMenu", [dict(e, currentSetting=idx)])
+
+    def _tyre_index(self, e: dict, compound: str, change: bool) -> Optional[int]:
+        t = [x.lower() for x in self.texts(e)]
+        if not change:
+            return next((i for i, x in enumerate(t) if x.startswith("no change")), None)
+        if compound:
+            want = {"intermediate": "inter"}.get(compound, compound)
+            return next((i for i, x in enumerate(t) if x.startswith("new") and want in x), None)
+        cur = ((self.snap() or {}).get("tyre") or "").lower()      # no compound said: the one on the car
+        return next((i for i, x in enumerate(t) if x.startswith("new") and cur and cur in x),
+                    next((i for i, x in enumerate(t) if x.startswith("new")), None))
+
+    def fuel_target(self, menu: list, litres: float) -> Optional[int]:
+        ve, ratio = self.entry(menu, PMC_VE), self.entry(menu, PMC_FUEL_RATIO)
+        car = (self.snap() or {}).get("car") or {}
+        if ve is None or ratio is None or car.get("ve") is None:
+            return None
+        try:
+            per_pct = float(self.texts(ratio)[ratio["currentSetting"]])
+        except (ValueError, IndexError, KeyError, TypeError):
+            return None
+        if per_pct <= 0:
+            return None
+        now = car["ve"] * 100.0
+        return int(max(0, min(len(self.texts(ve)) - 1, round(now + litres / per_pct))))
+
+    def write(self, plan) -> None:
+        menu, self.expect, missing = self.menu(), {}, []
+        if plan.fuel_how:
+            ve = self.entry(menu, PMC_VE)
+            if plan.fuel_how == "full" and ve is not None:
+                self._set(ve, len(self.texts(ve)) - 1)
+            elif plan.fuel_l is not None and ve is not None:
+                idx = self.fuel_target(menu, plan.fuel_l)
+                if idx is None:
+                    missing.append("fuel")
+                else:
+                    self._set(ve, idx)
+            else:
+                missing.append("fuel")
+        if plan.wheels is not None:
+            allw = self.entry(menu, PMC_TIRES)
+            if len(plan.wheels) in (0, 4) and allw is not None:
+                idx = self._tyre_index(allw, plan.compound, bool(plan.wheels))
+                if idx is None:
+                    missing.append("tyres")
+                else:
+                    self._set(allw, idx)
+            else:
+                for w, pmc in PMC_WHEEL.items():
+                    e = self.entry(menu, pmc)
+                    idx = None if e is None else self._tyre_index(e, plan.compound, w in plan.wheels)
+                    if idx is None:
+                        missing.append("tyres")
+                        break
+                    self._set(e, idx)
+        if missing:
+            raise RuntimeError("the menu has no setting for the " + " and ".join(dict.fromkeys(missing)))
+
+    def read(self) -> dict:
+        """What the game's menu now holds, as far as it matches what was written: the planned values where every entry
+        reads back as written, else None for that part (confirm() then says it differs)."""
+        menu = self.menu()
+        ok = lambda pmc: (self.entry(menu, pmc) or {}).get("currentSetting") == self.expect.get(pmc)
+        fuel_ok = PMC_VE not in self.expect or ok(PMC_VE)
+        tyres_ok = all(ok(p) for p in self.expect if p in (PMC_TIRES, *PMC_WHEEL.values()))
+        return {"fuel_ok": fuel_ok, "tyres_ok": tyres_ok}
+
+
 def _num(word: str) -> Optional[float]:
     w = word.lower().replace(",", ".")
     try:
@@ -265,12 +384,18 @@ def confirm(plan: PitPlan, snap: Optional[dict], writer: Optional[MenuWriter] = 
         except Exception as e:                      # never let the menu stop the radio
             return f"Copy, pit plan {said}. I couldn't set the pit menu, {str(e)[:60]}, please set it yourself.{note}"
         wrong = []
-        if plan.fuel_l is not None and (back.get("fuel_l") is None or abs(back["fuel_l"] - plan.fuel_l) > 0.5):
-            wrong.append("fuel")
-        if plan.compound and back.get("compound") != plan.compound:
-            wrong.append("compound")
-        if plan.wheels is not None and tuple(back.get("wheels") or ()) != tuple(plan.wheels):
-            wrong.append("tyres")
+        if "fuel_ok" in back:                       # LmuMenuWriter: each entry written reads back as written, or not
+            if not back["fuel_ok"]:
+                wrong.append("fuel")
+            if not back["tyres_ok"]:
+                wrong.append("tyres")
+        else:
+            if plan.fuel_l is not None and (back.get("fuel_l") is None or abs(back["fuel_l"] - plan.fuel_l) > 0.5):
+                wrong.append("fuel")
+            if plan.compound and back.get("compound") != plan.compound:
+                wrong.append("compound")
+            if plan.wheels is not None and tuple(back.get("wheels") or ()) != tuple(plan.wheels):
+                wrong.append("tyres")
         if wrong:
             return f"Pit menu set, but it reads back different on {', '.join(wrong)}. Please check it.{note}"
         return f"Pit menu set and checked: {said}.{note}"
@@ -294,11 +419,12 @@ def read_back(plan: Optional[PitPlan], snap: Optional[dict]) -> str:
     return f"Pit plan: {plan.say()}.{tail}"
 
 
-def fact(plan: Optional[PitPlan]) -> str:
+def fact(plan: Optional[PitPlan], can_set: bool = False) -> str:
     """The plan for the engineer's facts, and how it is changed, so a question about it is answered and a change is
     not asked to be built again."""
     head = ("PIT PLAN (set by the driver on the radio): " + plan.say() + "." if plan is not None and not plan.empty()
             else "PIT PLAN: none set by the driver yet.")
     return (head + " The driver changes it by saying it, e.g. 'set the next stop to forty litres, mediums, all four'; "
-            "the program handles that and reads it back. The engineer cannot set the game's own pit menu (no verified "
-            "way to), so the driver sets it on the menu.")
+            "the program handles that and reads it back. "
+            + ("It also sets the game's own pit menu (virtual energy, tyres) and checks it." if can_set else
+               "The engineer cannot set the game's own pit menu (it is switched off), so the driver sets it on the menu."))
