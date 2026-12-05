@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Ask the engineer what times the others are doing**: each car's last and best lap and the fastest lap in every class (from the game's timing, LMU and RaceRoom) are now in the engineer's facts, with your gap to the class best and to each car near you; the `times` lookup lists a whole class (`fieldtimes.py`).
 - **Lap plan** (`live.lap_plan`, on by default): the engineer gives one plan at the start of each lap ("for the upcoming lap, try ...", up to three things: repeated habits first, then the costliest corners) instead of coaching corner by corner.
 - **Cheaper voice**: sentences are spoken from cached phrases (the driver's name, each sentence), so only new phrases are paid for. When ElevenLabs refuses for credits, it is not asked again for five minutes and the line is shown on the overlay.
 - **One data folder**: `STINTRADIO_DATA` or a `data_dir.txt` beside the package pins where settings, laps and history live, whoever starts StintRadio.

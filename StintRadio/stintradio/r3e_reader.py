@@ -38,7 +38,9 @@ O = dict(version_major=0, version_minor=4, paused=20, menus=24, replay=28, garag
          steer=1524, ffb=328, g_local=296, tyre_temp=1744, sectors_prev=1088, wear=1680, tyre_front=1840, num_cars=2008)
 # driver-record offsets, from the start of one record
 D = dict(name=0, class_id=68, model_id=72, slot_id=92, finish=128, place=132, place_class=136, dist=140,
-         completed=164, in_pit=224, penalties_time=232, delta_front=212, delta_behind=216, speed=252)
+         completed=164, in_pit=224, penalties_time=232, delta_front=212, delta_behind=216, speed=252,
+         lap_prev=196, lap_best=208)     # the last of sector_time_previous_self[3] / sector_time_best_self[3] (cumulative, so the whole
+                                         # lap; measured in game by DriverDirector's raceroom_telemetry, which counts from 4 bytes earlier)
 
 CONTROL_PLAYER = 0
 PHASE_CHECKERED = 6
@@ -170,7 +172,8 @@ class R3EReader:
                         "place": g("place"), "place_class": g("place_class"), "me": slot == me_slot,
                         "dist": g("dist", "f"), "laps": g("completed"), "in_pits": bool(g("in_pit")),
                         "gap_front": g("delta_front", "f"), "gap_behind": g("delta_behind", "f"),
-                        "finish": g("finish"), "speed": g("speed", "f")})
+                        "finish": g("finish"), "speed": g("speed", "f"),
+                        "last": g("lap_prev", "f"), "best": g("lap_best", "f")})
         return out
 
     def standings(self) -> tuple[int, list[dict]]:

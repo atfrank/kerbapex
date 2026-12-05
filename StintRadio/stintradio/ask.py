@@ -138,6 +138,14 @@ def facts(svc) -> str:
         a, b = g[1], g[2]
         lines.append(f"Live gaps: place {g[0]}; car ahead {'%.1f s' % a if a is not None else 'none close'}; "
                      f"car behind {'%.1f s' % b if b is not None else 'none close'}.")
+    if snap:
+        from .fieldtimes import facts as field_facts
+        try:
+            ft = field_facts(snap)
+        except (TypeError, ValueError, KeyError, AttributeError):    # never let the field's timing stop an answer
+            ft = ""
+        if ft:
+            lines.append(ft)
     if snap and snap.get("end_t", -1) > 0:
         lines.append(f"Time left in the session: {max(0, (snap['end_t'] - snap['t']) / 60):.0f} minutes.")
     coach = getattr(svc, "coach", None)
