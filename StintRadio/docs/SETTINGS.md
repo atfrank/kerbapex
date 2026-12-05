@@ -28,8 +28,6 @@ Generated from `stintradio/config.py` by `packaging/gen_settings_doc.py`. Settin
 | `ptt_max_s` | `12.0` | toggle mode stops by itself after this many seconds |
 | `ptt_beep` | `True` | a short tone when recording starts (high) and stops (low) |
 | `ptt_mic` | `""` | microphone name as Windows lists it; blank = the first one found |
-| `audio_out` | `""` | where the engineer is heard: a sound output's name, or part of it ("G325"), picked in the panel's Settings tab ("Engineer voice output"); blank = the Windows default |
-| `audio_out_only` | `False` | with `audio_out` set: never fall back to the Windows default (the TV) when that output is unplugged or fails; the engineer is silent instead and `audio.log` says why. The panel's Control tab shows where the voice goes now |
 | `ptt_language` | `""` | spoken language code for the question (en, nl); blank = detect |
 | `radio_effect` | `True` | team-radio sound on the engineer's calls |
 | `engineer_model` | `eleven_multilingual_v2` | ElevenLabs model for the engineer's sentences (truest to a cloned voice) |

@@ -298,12 +298,6 @@ def create_app(s: Settings) -> FastAPI:
         return {"app": "StintRadio", "game_dir": find_game_dir(s.live.game_dir) or "",
                 "voice_engine": s.live.voice_engine, "style": s.live.style}
 
-    @app.get("/api/audio-outputs")
-    def audio_outputs():
-        """The sound outputs Windows offers, the one chosen in the settings and whether it is there now (nothing is played)."""
-        from . import voice as V
-        return V.audio_route(s.live.audio_out, s.live.audio_out_only)
-
     @app.get("/")
     def page():
         return FileResponse(WEB / "index.html")

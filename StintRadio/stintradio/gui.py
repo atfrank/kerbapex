@@ -46,8 +46,6 @@ FIELDS = [
     ("live", "briefing", "Briefing before a session", "check", None),
     ("live", "corner_guide", "Corner-guide laps", "number", None),
     ("live", "reference", "Race reference", "choice", ["leader", "best"]),
-    ("live", "audio_out", "Engineer voice output", "device", None),
-    ("live", "audio_out_only", "Voice only on that output", "check", None),
     ("live", "radio_effect", "Team-radio sound", "check", None),
     ("live", "natural_pacing", "Natural voice pacing", "check", None),
     ("live", "ptt", "Push-to-talk questions", "check", None),
@@ -87,37 +85,8 @@ def overlay_command(game: str = "raceroom", frozen: bool = getattr(sys, "frozen"
     return cmd + ["--engine", engine] if engine != "edge" else cmd
 
 
-DEFAULT_OUT = "(Windows default)"
-
-
-def device_choices(devices: list, current: str = "") -> list:
-    """The voice-output list: the Windows default first, then every output Windows offers; a saved name that is not plugged
-    in now (or a part of a name, "G325") stays in the list so opening the form never changes it."""
-    out = [DEFAULT_OUT] + [d for d in devices if d]
-    cur = (current or "").strip()
-    if cur and cur not in out:
-        out.append(cur)
-    return out
-
-
-def route_text(route: Optional[dict]) -> str:
-    """One line for the Control tab: where the engineer's voice goes now."""
-    if not route:
-        return ""
-    if route.get("route") == "device":
-        return f"heard on {route.get('found')}" + (" only" if route.get("only") else "")
-    if route.get("route") == "silent":
-        return f"{route.get('audio_out')} not found: the engineer is silent (only that output allowed)"
-    if route.get("audio_out"):
-        return f"{route.get('audio_out')} not found: Windows default output"
-    return "Windows default output"
-
-
 def coerce(kind: str, text, old):
     """A settings value from what the form holds: numbers keep their type, checks are bools, text is stripped."""
-    if kind == "device":
-        t = str(text).strip()
-        return "" if t == DEFAULT_OUT else t
     if kind == "check":
         return bool(text)
     if kind == "number":
@@ -177,15 +146,6 @@ def kill_app_process(port: int = 6420) -> None:
     pid = H.listener_pid(port)
     if pid:
         H.kill([pid])
-
-
-def local_outputs() -> list:
-    """The sound outputs on this PC (the panel runs beside StintRadio); nothing is played."""
-    try:
-        from .voice import output_devices
-        return output_devices() if sys.platform == "win32" else []
-    except Exception:
-        return []
 
 
 def game_running(exe: str) -> bool:
@@ -358,8 +318,6 @@ class Panel(tk.Tk):
                 w = ttk.Checkbutton(self.fields_box, variable=var)
             elif kind == "choice":
                 w = ttk.Combobox(self.fields_box, textvariable=var, values=choices, state="readonly", width=14)
-            elif kind == "device":
-                w = self.device_box = ttk.Combobox(self.fields_box, textvariable=var, values=[DEFAULT_OUT], state="readonly", width=30)
             else:
                 w = ttk.Entry(self.fields_box, textvariable=var, width=16)
             w.grid(row=r, column=c + 1, sticky="w", pady=5)
@@ -384,10 +342,6 @@ class Panel(tk.Tk):
         cur = self.current_settings()
         for section, key, _label, kind, _choices in FIELDS:
             val = cur.get(section, {}).get(key)
-            if kind == "device":
-                self.device_box.config(values=device_choices(local_outputs(), val or ""))
-                self.vars[(section, key)].set(val or DEFAULT_OUT)
-                continue
             self.vars[(section, key)].set(bool(val) if kind == "check" else ("" if val is None else str(val)))
         self.say("Settings loaded.")
 
@@ -431,8 +385,7 @@ class Panel(tk.Tk):
 
     # -- status polling (a thread: a slow answer must never freeze the window)
     def _poll(self) -> None:
-        last_game, last_procs, last_route = 0.0, 0.0, 0.0
-        route: Optional[dict] = None
+        last_game, last_procs = 0.0, 0.0
         games: dict = {}
         counts: dict = {}
         while not self.stop_poll:
@@ -448,10 +401,6 @@ class Panel(tk.Tk):
                 ov = self.api.safe("GET", "/api/overlay", timeout=1.2) or {}
                 st["overlay"], st["edit"] = bool(ov.get("alive")), bool(ov.get("edit"))
                 st["ov"] = ov
-                if time.monotonic() - last_route > 5:
-                    route = self.api.safe("GET", "/api/audio-outputs", timeout=1.5)
-                    last_route = time.monotonic()
-                st["route"] = route
             if time.monotonic() - last_game > 4:
                 games = {name: game_running(exe) for name, exe in GAME_EXES.items()}
                 last_game = time.monotonic()
@@ -489,9 +438,7 @@ class Panel(tk.Tk):
             show("overlay", ("running" + (" · editing layout" if st.get("edit") else "") + stray) if st.get("overlay") else
                  ("stopped" if not n.get("overlays") else f"{n['overlays']} running without reporting in: press Clear stray overlays"),
                  (WARN if stray else GOOD) if st.get("overlay") else (WARN if n.get("overlays") else DIM))
-            where = route_text(st.get("route"))
-            show("voice", (st.get("voice") or "?") + (f"   ·   {where}" if where else ""),
-                 WARN if (st.get("route") or {}).get("route") == "silent" else TEXT)
+            show("voice", st.get("voice") or "?", TEXT)
         else:
             show("overlay", "stopped", DIM)
             show("voice", self.settings.live.voice_engine, DIM)

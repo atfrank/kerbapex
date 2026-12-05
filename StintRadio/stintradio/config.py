@@ -73,8 +73,6 @@ class LiveSettings(BaseModel):
     build_requests: bool = True        # ask for something the engineer cannot do and it is built (sandboxed round), merged if its
                                        # checks pass, and StintRadio restarts at once with it (wishes.py)
     audio_out: str = ""                # where the engineer is heard: part of a sound output's name ("G325"); blank = the Windows default
-    audio_out_only: bool = False       # with audio_out set: never fall back to the Windows default (the TV) when that output is
-                                       # missing or fails; the engineer stays silent instead (audio.log says why)
     ptt_mic: str = ""                # microphone name as Windows lists it; blank = the first one found
     ptt_language: str = ""             # spoken language code for the question (en, nl); blank = detect
     radio_effect: bool = True          # team-radio sound on the engineer's calls
