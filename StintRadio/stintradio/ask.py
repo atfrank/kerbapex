@@ -42,7 +42,12 @@ SYSTEM = (
     "note the driver asks you to forget. Otherwise null.\n"
     "PIT STRATEGY: when the driver asks about a pit stop, strategy, tyres or fuel, use the PIT STRATEGY facts. Say whether "
     "a stop is needed (fuel and tyres), which lap to box, what to do at the stop (litres, tyres), and, in a few words, what "
-    "you do not know. Always give a recommendation when the facts allow it.\n"
+    "you do not know. Always give a recommendation when the facts allow it. Where the car carries virtual energy, it "
+    "limits the stint like fuel does: say both.\n"
+    "CAR CONDITION: when the driver asks about damage, tyres (temperatures, pressures, compound), brakes, energy or the "
+    "battery, use the CAR CONDITION facts. Say whether there is damage and whether it needs a stop; give temperatures "
+    "in degrees and pressures in the unit the driver used (psi when they do not say); point out the one that stands out "
+    "(hottest, coldest, a big left/right or front/rear difference) rather than reading out all four.\n"
     "START FUEL: when the driver asks how much fuel to start the race with, give the litres from the START FUEL facts "
     "(the fuel used per clean qualifying lap, the race length, a lap in hand). If the race length is not in the facts, "
     "ask for it in laps or minutes.\n"
@@ -147,6 +152,12 @@ def facts(svc) -> str:
     pit = pit_facts(svc, snap, w)
     if pit:
         lines.append(pit)
+    try:
+        cond = car_condition((snap or {}).get("car"), snap.get("tyre", "") if snap else "")
+    except (TypeError, ValueError, KeyError, AttributeError, IndexError):    # never let it stop an answer
+        cond = ""
+    if cond:
+        lines.append(cond)
     sf = getattr(svc, "start_fuel", None)
     if sf is not None:
         try:
@@ -221,6 +232,55 @@ def facts(svc) -> str:
     if svc.said_text:
         lines.append("Recently said on the radio: " + " | ".join(svc.said_text[-3:]))
     return "\n".join(lines) or "No live data right now (the car is not on track)."
+
+
+WHEEL_NAMES = ("front left", "front right", "rear left", "rear right")
+
+
+def car_condition(car: Optional[dict], front_tyre: str = "") -> str:
+    """One CAR CONDITION block from the game's own readings (LMU): damage, tyres (compound, temperatures, pressures),
+    brakes, virtual energy and the battery. Empty when the game gives none of it."""
+    if not car:
+        return ""
+    out = ["CAR CONDITION:"]
+    dents = car.get("dents") or []
+    hit = [d for d in dents if d > 0]
+    bits = []
+    if hit:
+        bits.append(f"bodywork damaged at {len(hit)} of 8 places around the car"
+                    + (f", {sum(1 for d in hit if d >= 2)} of them heavy" if any(d >= 2 for d in hit) else ", all light"))
+    if car.get("parts_off"):
+        bits.append("parts have come off the car")
+    flat = [WHEEL_NAMES[i] for i, v in enumerate(car.get("flat") or []) if v]
+    if flat:
+        bits.append("puncture on the " + " and ".join(flat))
+    off = [WHEEL_NAMES[i] for i, v in enumerate(car.get("wheel_off") or []) if v]
+    if off:
+        bits.append("wheel lost: " + " and ".join(off))
+    if car.get("overheating"):
+        bits.append("the engine is overheating")
+    if "dents" in car or "parts_off" in car:
+        out.append(("Damage: " + "; ".join(bits) + ".") if bits else "No damage.")
+    elif bits:
+        out.append("Damage: " + "; ".join(bits) + ".")
+    rear = car.get("rear_tyre") or ""
+    if front_tyre or rear:
+        out.append(f"Tyre compound {front_tyre or 'unknown'} on the front, {rear or 'unknown'} on the rear."
+                   if rear and front_tyre and rear != front_tyre else f"Tyre compound {front_tyre or rear}.")
+    four = lambda vals, fmt: ", ".join(f"{n} {fmt(v)}" for n, v in zip(WHEEL_NAMES, vals))
+    if car.get("tyre_c") and max(car["tyre_c"]) > -100:
+        out.append("Tyre temperatures (across the tread): " + four(car["tyre_c"], lambda v: f"{v:.0f} degrees C") + ".")
+    if car.get("press_kpa") and max(car["press_kpa"]) > 0:
+        out.append("Tyre pressures: " + four(car["press_kpa"], lambda v: f"{v:.0f} kPa ({v * 0.145038:.1f} psi)") + ".")
+    if car.get("brake_c") and max(car["brake_c"]) > -100:
+        out.append("Brake temperatures: " + four(car["brake_c"], lambda v: f"{v:.0f} degrees C") + ".")
+    ve = car.get("ve")
+    if ve is not None and 0 < ve <= 1.0:
+        out.append(f"Virtual energy left: {ve * 100:.0f} percent.")
+    bat = car.get("battery")
+    if bat is not None and bat > 0:
+        out.append(f"Hybrid battery charge: {bat * 100:.0f} percent.")
+    return " ".join(out) if len(out) > 1 else ""
 
 
 def pit_facts(svc, snap, w) -> str:

@@ -231,7 +231,44 @@ class LiveReader:
                 "me": me, "cars": cars, "fuel": tn("mFuel"), "fuel_cap": tn("mFuelCapacity"), "wear": wear,
                 "impact_t": tn("mLastImpactET"), "impact_mag": tn("mLastImpactMagnitude"), "lap": tn("mLapNumber"),
                 "tyre": _text(tb, f["mFrontTireCompoundName"][0], 18),
+                "car": self._car_state(tb, f, wf),
                 "cloud": sn("mDarkCloud") if "mDarkCloud" in si else None}      # rF2's 0..1 cloud, if the header has it
+
+    @staticmethod
+    def _car_state(tb: bytes, f: dict, wf) -> dict:
+        """The car's condition for the engineer's answers: tyre temperatures, pressures, brake temperatures, flats and lost
+        wheels (FL, FR, RL, RR), dents, lost parts, overheating, the rear compound, virtual energy and the battery. A field
+        the game's header does not have is left out; a read that fails leaves the rest."""
+        out: dict = {}
+
+        def wheel(name: str) -> list:
+            off, typ, n = wf.fields[name]
+            size = L.PRIM[typ][0]
+            vals = []
+            for i in range(4):
+                base = f["mWheel"][0] + i * wf.size + off
+                vals.append([_num(tb, base + k * size, typ) for k in range(n)])
+            return vals
+
+        def one(key, fn):
+            try:
+                out[key] = fn()
+            except (KeyError, struct.error, TypeError, ValueError):
+                pass
+
+        one("tyre_c", lambda: [round(sum(v) / len(v) - 273.15, 1) for v in wheel("mTemperature")])     # Kelvin, across the tread
+        one("press_kpa", lambda: [round(v[0], 1) for v in wheel("mPressure")])
+        one("brake_c", lambda: [round(v[0] - 273.15, 1) for v in wheel("mBrakeTemp")])   # Kelvin in practice (the header
+        #                                                         says Celsius, but the live game reads ~740 after a straight)
+        one("flat", lambda: [bool(v[0]) for v in wheel("mFlat")])
+        one("wheel_off", lambda: [bool(v[0]) for v in wheel("mDetached")])
+        one("dents", lambda: [_num(tb, f["mDentSeverity"][0] + k, "unsigned char") for k in range(8)])
+        one("overheating", lambda: bool(_num(tb, f["mOverheating"][0], "bool")))
+        one("parts_off", lambda: bool(_num(tb, f["mDetached"][0], "bool")))
+        one("rear_tyre", lambda: _text(tb, f["mRearTireCompoundName"][0], 18))
+        one("ve", lambda: round(_num(tb, f["mVirtualEnergy"][0], f["mVirtualEnergy"][1]), 4))
+        one("battery", lambda: round(_num(tb, f["mBatteryChargeFraction"][0], "double"), 4))
+        return out
 
     def _sectors(self, vb: bytes, s1: str, s2: str, lap: str) -> list:
         """Cumulative sector times [end of S1, end of S2, lap] from one scoring record (rFactor 2's mLastSector2 / mBestSector2
