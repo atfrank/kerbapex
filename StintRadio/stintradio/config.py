@@ -70,7 +70,10 @@ class LiveSettings(BaseModel):
     ptt_mode: str = "toggle"           # toggle: press once to start asking, press again to stop (hands stay on the wheel) | hold
     ptt_max_s: float = 12.0            # toggle mode stops by itself after this many seconds
     ptt_beep: bool = True              # a short tone when recording starts (high) and stops (low)
-    ptt_mic: str = ""                  # microphone name as Windows lists it; blank = the first one found
+    build_requests: bool = True        # ask for something the engineer cannot do and it is built (sandboxed round), merged if its
+                                       # checks pass, and StintRadio restarts at once with it (wishes.py)
+    audio_out: str = ""                # where the engineer is heard: part of a sound output's name ("G325"); blank = the Windows default
+    ptt_mic: str = ""                # microphone name as Windows lists it; blank = the first one found
     ptt_language: str = ""             # spoken language code for the question (en, nl); blank = detect
     radio_effect: bool = True          # team-radio sound on the engineer's calls
     engineer_model: str = "eleven_multilingual_v2"   # ElevenLabs model for the engineer's sentences (truest to a cloned voice)

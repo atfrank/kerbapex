@@ -180,14 +180,113 @@ def master_folder(folder: Path, drive: float = 6.0, run=subprocess.run) -> Path:
     return folder / f"master{drive:g}"
 
 
+OUTPUT = ""                     # live.audio_out: part of a sound output's name ("G325"); blank = the Windows default output
+_stop_evt = threading.Event()
+
+
+def output_devices() -> list[str]:
+    """The sound outputs Windows offers to waveOut, in device-number order (names are cut to 31 characters by Windows)."""
+    import ctypes
+
+    class CAPS(ctypes.Structure):
+        _fields_ = [("wMid", ctypes.c_ushort), ("wPid", ctypes.c_ushort), ("vDriverVersion", ctypes.c_uint),
+                    ("szPname", ctypes.c_wchar * 32), ("dwFormats", ctypes.c_uint), ("wChannels", ctypes.c_ushort),
+                    ("wReserved1", ctypes.c_ushort), ("dwSupport", ctypes.c_uint)]
+    wm, out = ctypes.windll.winmm, []
+    for i in range(wm.waveOutGetNumDevs()):
+        c = CAPS()
+        out.append(c.szPname if wm.waveOutGetDevCapsW(i, ctypes.byref(c), ctypes.sizeof(c)) == 0 else "")
+    return out
+
+
+def output_index(name: str) -> Optional[int]:
+    """The waveOut device whose name contains `name` (case ignored), or None (then the Windows default is used)."""
+    n = (name or "").strip().lower()
+    if not n or sys.platform != "win32":
+        return None
+    try:
+        return next((i for i, d in enumerate(output_devices()) if n in d.lower()), None)
+    except Exception:
+        return None
+
+
+def play_pcm(data: bytes, rate: int, channels: int, width: int, device: int) -> None:
+    """16-bit (or 8-bit) PCM on one waveOut device; returns when it has played or `_stop_sync` cut it off."""
+    import ctypes
+    from ctypes import wintypes
+
+    class FMT(ctypes.Structure):
+        _fields_ = [("wFormatTag", wintypes.WORD), ("nChannels", wintypes.WORD), ("nSamplesPerSec", wintypes.DWORD),
+                    ("nAvgBytesPerSec", wintypes.DWORD), ("nBlockAlign", wintypes.WORD), ("wBitsPerSample", wintypes.WORD),
+                    ("cbSize", wintypes.WORD)]
+
+    class HDR(ctypes.Structure):
+        _fields_ = [("lpData", ctypes.c_void_p), ("dwBufferLength", wintypes.DWORD), ("dwBytesRecorded", wintypes.DWORD),
+                    ("dwUser", ctypes.c_size_t), ("dwFlags", wintypes.DWORD), ("dwLoops", wintypes.DWORD),
+                    ("lpNext", ctypes.c_void_p), ("reserved", ctypes.c_size_t)]
+    wm = ctypes.windll.winmm
+    wm.waveOutOpen.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_uint, ctypes.POINTER(FMT), ctypes.c_size_t,
+                               ctypes.c_size_t, wintypes.DWORD]
+    for f in ("waveOutPrepareHeader", "waveOutWrite", "waveOutUnprepareHeader"):
+        getattr(wm, f).argtypes = [ctypes.c_void_p, ctypes.POINTER(HDR), ctypes.c_uint]
+    wm.waveOutReset.argtypes = wm.waveOutClose.argtypes = [ctypes.c_void_p]
+    block = channels * width
+    fmt = FMT(1, channels, rate, rate * block, block, width * 8, 0)
+    h = ctypes.c_void_p()
+    if wm.waveOutOpen(ctypes.byref(h), device, ctypes.byref(fmt), 0, 0, 0) != 0:
+        raise OSError(f"cannot open sound output {device}")
+    buf = ctypes.create_string_buffer(data, len(data))
+    hdr = HDR(ctypes.cast(buf, ctypes.c_void_p), len(data), 0, 0, 0, 0, None, 0)
+    try:
+        wm.waveOutPrepareHeader(h, ctypes.byref(hdr), ctypes.sizeof(hdr))
+        wm.waveOutWrite(h, ctypes.byref(hdr), ctypes.sizeof(hdr))
+        while not hdr.dwFlags & 1:                            # WHDR_DONE
+            if _stop_evt.wait(0.01):
+                wm.waveOutReset(h)
+                break
+        wm.waveOutReset(h)
+        wm.waveOutUnprepareHeader(h, ctypes.byref(hdr), ctypes.sizeof(hdr))
+    finally:
+        wm.waveOutClose(h)
+
+
 def _stop_sync() -> None:
+    _stop_evt.set()
     import winsound
     winsound.PlaySound(None, winsound.SND_PURGE)
 
 
 def _play_sync(path: str) -> None:
+    _stop_evt.clear()
+    dev = output_index(OUTPUT)
+    if dev is not None:
+        try:
+            import wave
+            with wave.open(path, "rb") as w:
+                if w.getcomptype() == "NONE" and w.getsampwidth() in (1, 2):
+                    play_pcm(w.readframes(w.getnframes()), w.getframerate(), w.getnchannels(), w.getsampwidth(), dev)
+                    return
+        except Exception as e:
+            play_log(f"audio_out {OUTPUT!r} failed, default output used: {str(e)[:120]}")
     import winsound
     winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_NODEFAULT)
+
+
+def tone(freq: float, ms: int) -> None:
+    """A short beep on the chosen output (the push-to-talk tones); the Windows beep when no output is chosen."""
+    dev = output_index(OUTPUT)
+    if dev is None:
+        import winsound
+        winsound.Beep(int(freq), ms)
+        return
+    import math
+    import struct
+    rate, n = 44100, int(44100 * ms / 1000)
+    fade = max(1, int(rate * 0.005))
+    lead = bytes(2 * int(rate * 0.15))              # a wireless headset wakes up on the first sound: let it wake on silence
+    data = lead + b"".join(struct.pack("<h", int(12000 * min(1.0, i / fade, (n - i) / fade) * math.sin(2 * math.pi * freq * i / rate)))
+                    for i in range(n))
+    play_pcm(data, rate, 1, 2, dev)
 
 
 def play_log(line: str) -> None:

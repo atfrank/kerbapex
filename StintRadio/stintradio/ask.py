@@ -25,13 +25,19 @@ SYSTEM = (
     "contain the answer, say you do not have that. Never invent numbers. Write numbers the way they are spoken (lap times "
     "like 'one forty-three four'). No lists, no markdown, no emoji.\n\n"
     "Answer with ONE JSON object and nothing else: "
-    '{"reply": "<what you say>", "job": null, "remember": null, "forget": null}.\n'
+    '{"reply": "<what you say>", "job": null, "remember": null, "forget": null, "build": null}.\n'
     "job: only when the driver asks you to do something later or to watch for something; one of "
     '{"when":"laps","n":3,"topic":"tyres"} (report in n laps), {"when":"minutes","n":10,"topic":"fuel"} (report in n '
     "minutes), topics: " + ", ".join(jobs.TOPICS) + '; or {"when":"when","cond":"rain"} (tell me when it happens), '
     'conditions: "rain", "yellow", or with a value: "fuel_laps_below" (laps of fuel), "tyres_worn_above" (percent), '
     '"gap_behind_below" / "gap_ahead_below" (seconds). If the request fits none of these, say so in reply and use null. '
     "reply then confirms the job in a few words.\n"
+    "build: when the driver asks you to DO something you cannot (a new kind of call, alert, analysis, readout or "
+    "behaviour) and no job shape fits, or asks a question the facts could never answer because nothing collects that "
+    "data yet: one plain sentence saying what to build, as a feature request ('warn me when a car behind is closing by "
+    "more than half a second a lap'). It is then built by another program and goes live in minutes. reply then says, in "
+    "a few words, that you cannot do it yet and are having it built. Not for chit-chat, not for things you can already "
+    "answer, not when the data is only missing for now (car in the garage). Otherwise null.\n"
     "remember: a short note, only when the driver explicitly asks you to remember something. forget: words from a "
     "note the driver asks you to forget. Otherwise null.\n"
     "PIT STRATEGY: when the driver asks about a pit stop, strategy, tyres or fuel, use the PIT STRATEGY facts. Say whether "
@@ -47,12 +53,25 @@ class Answer:
     remember: Optional[str] = None
     forget: Optional[str] = None
     question: str = ""
-    command: Optional[str] = None     # "coaching_on" | "coaching_off": done by the program, not by Claude
+    command: Optional[str] = None
+    build: Optional[str] = None       # a feature request: what the engineer cannot do yet (wishes.py builds it)     # "coaching_on" | "coaching_off": done by the program, not by Claude
 
 
 OFF = re.compile(r"\b(stop|pause|no more|turn off|switch off|disable|mute|cancel|end|quit)\b.{0,25}\bcoach", re.I)
 ON = re.compile(r"\b(start|resume|restart|turn on|switch on|enable|begin|continue|carry on|bring back)\b.{0,25}\bcoach"
                 r"|\bcoach me\b", re.I)
+
+
+GREETING = re.compile(r"^\W*(hi|hey|hello|hiya|yo|morning|evening|afternoon|good (morning|afternoon|evening)|radio check|"
+                      r"(can|do) you hear me|are you (there|listening)|comms? check|testing)\b[\w\s,'!?.]{0,30}$", re.I)
+GREET_REPLIES = ("Loud and clear{n}.", "Hey{n}, I hear you.", "Loud and clear{n}, go ahead.", "Copy{n}, I'm here.")
+
+
+def greeting_reply(text: str, driver: str = "", pick: int = 0) -> Optional[str]:
+    """"Hi Bono", "radio check", "can you hear me?": answered at once, without Claude, so the radio always talks back."""
+    if not GREETING.match(text.strip()):
+        return None
+    return GREET_REPLIES[pick % len(GREET_REPLIES)].format(n=f", {driver}" if driver else "")
 
 
 def parse_command(text: str) -> Optional[str]:
@@ -162,6 +181,9 @@ def facts(svc) -> str:
             lines.append(extra)
     if eng is not None and eng.focus_name:
         lines.append(f"Corner to work on: {eng.focus_name}, {eng.focus_tip}.")
+    wishes = getattr(svc, "wishes", None)
+    if wishes is not None and wishes.status():
+        lines.append("Features the driver asked for: " + wishes.status())
     if svc.said_text:
         lines.append("Recently said on the radio: " + " | ".join(svc.said_text[-3:]))
     return "\n".join(lines) or "No live data right now (the car is not on track)."
@@ -284,7 +306,7 @@ def answer(question: str, fact_text: str, client, model: str = "", lookup=None, 
         return Answer(_clip(raw), question=question)
     pick = lambda k: d.get(k) if isinstance(d.get(k), str) and d.get(k).strip() else None
     return Answer(_clip(d["reply"]), d.get("job") if isinstance(d.get("job"), dict) else None, pick("remember"),
-                  pick("forget"), question)
+                  pick("forget"), question, build=pick("build"))
 
 
 def handle(path: Path, svc, key: str, client, language: str = "", post=None, model: str = "",
@@ -300,6 +322,11 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
             pass
     if len(question.split()) < 2:
         return None
+    eng = getattr(svc, "engineer", None)
+    hello = greeting_reply(question, getattr(eng, "driver", "") or getattr(getattr(svc, "cfg", None), "driver_name", "") or "",
+                           len(getattr(svc, "qa", []) or []))
+    if hello:
+        return Answer(hello, question=question)
     cmd = parse_command(question)
     if cmd:
         say = "Corner coaching off." if cmd == "coaching_off" else "Corner coaching on."

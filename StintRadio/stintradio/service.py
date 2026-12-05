@@ -67,7 +67,8 @@ class LiveService:
         self.last_sectors: list = []         # cumulative sector times of the last completed lap
         self.sector_bounds: dict = {}        # track -> [distance of sector 1 end, sector 2 end] in metres
         self.last_sector_delta: list = []    # per-sector time against the reference on the last completed lap
-        self.qa: list = []                   # the questions asked and the answers given (newest last)
+        self.qa: list = []
+        self.wishes = None                   # wishes.Wishes: features asked for on the radio, built and put live                   # the questions asked and the answers given (newest last)
         from .ffb import FFBWatch
         self.ffb = FFBWatch()
         self._guide_from: Optional[int] = None     # the lap the corner guide began on
@@ -147,6 +148,7 @@ class LiveService:
             folder = folder or voice.make_clips(c.voice_rate, boost)
             from .ducking import Ducker
             self.ducker = Ducker(float(getattr(c, "duck_game_db", 0.0)), data_dir() / "duck_state.json")
+            voice.OUTPUT = getattr(c, "audio_out", "")
             self.speaker = voice.Speaker(voice.master_folder(folder, self.drive), ducker=self.ducker)
         if getattr(c, "style", "countdown") == "engineer":
             from .engineer import Engineer
@@ -281,6 +283,11 @@ class LiveService:
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
         self._ptt_on()
+        w = self._wishes()
+        news = w.resume() if w is not None else None
+        if news:
+            from .engineer import Msg
+            threading.Timer(4.0, lambda: self._radio(Msg(news, priority=0, expires=60.0, kind="answer"), gated=True)).start()
         return {"running": True}
 
     # ---- push-to-talk: hold the button, ask, hear the answer on the radio ---------------------------------------------
@@ -322,6 +329,10 @@ class LiveService:
                              native_tools=use_tools)
         except Exception as e:
             self.error = f"ask failed: {str(e)[:200]}"
+            why = ("my link to Claude is signed out" if "signed out" in str(e) or "authenticate" in str(e).lower()
+                   else "I couldn't hear that properly" if "speech" in str(e).lower() or "elevenlabs" in str(e).lower()
+                   else "something went wrong on my side")
+            self._radio(Msg(f"Sorry, I can't answer right now, {why}.", priority=0, expires=30.0, kind="answer"), gated=False)
             return
         if ans is None:
             return
@@ -336,11 +347,30 @@ class LiveService:
             job = parse(ans.job, self.snap)
             if job is None or not self.jobs.add(job):
                 text = "Sorry, I can't set that one up."
+        if ans.build and self._wishes() is not None:
+            more = self.wishes.request(ans.build)
+            text = f"{text} {more}".strip() if more else text
         if ans.forget:
             self.memory.forget(ans.forget)
         if ans.remember:
             self.memory.remember(ans.remember)
         self._radio(Msg(text, priority=0, expires=30.0, kind="answer"), gated=False)
+
+    def _wishes(self):
+        """The builder of things asked for on the radio: only for the live engineer (not a replay or a video's copy)."""
+        if not getattr(self.cfg, "build_requests", True) or self.replaying or getattr(self.cfg, "game", "") == "replay":
+            return None
+        if self.wishes is None:
+            from .engineer import Msg
+            from .wishes import Wishes
+
+            def quit_app():
+                try:
+                    self.stop()
+                finally:
+                    os._exit(0)
+            self.wishes = Wishes(lambda t: self._radio(Msg(t, priority=0, expires=60.0, kind="answer"), gated=True), quit_app)
+        return self.wishes
 
     def stop(self) -> dict:
         if self.ptt is not None:

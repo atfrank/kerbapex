@@ -171,7 +171,7 @@ class PushToTalk:
 def beeper(high: bool) -> None:
     """A short tone: higher when recording starts, lower when it stops (Windows only; silent elsewhere)."""
     try:
-        import winsound
-        winsound.Beep(1100 if high else 650, 70)
+        from .voice import tone
+        tone(1100 if high else 650, 160)
     except Exception:
         pass
