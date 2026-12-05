@@ -27,6 +27,8 @@ DESCRIPTION = (
     "(the FIELD LAP TIMES facts list only the cars near the driver).\n"
     '- {"tool":"start_fuel","laps":20} or {"tool":"start_fuel","minutes":45}: litres to start a race of that length '
     "with, from the fuel used per clean qualifying lap, plus a lap in hand.\n"
+    '- {"tool":"leader"}: time lost to the class leader in each sector (the game\'s timing) and in every corner (when '
+    "the leader's lap was recorded).\n"
     "Lap distances are metres from the start line. Use at most two lookups, then reply. Prefer the facts when they already "
     "contain the answer."
 )
@@ -131,6 +133,9 @@ def run(svc, req: dict) -> str:
                 return "Give the race length: laps or minutes."
             need = sf.need(laps if 0 < laps <= 500 else 0, minutes if 0 < minutes <= 1440 else 0)
             return need.fact() if need is not None else "That race length cannot be worked out."
+        if name == "leader":
+            from .leadergap import lookup as leader_lookup
+            return leader_lookup(svc)[:MAX_CHARS * 2]
         return f"Unknown tool {name!r}."
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, ZeroDivisionError) as e:
         return f"That lookup failed ({type(e).__name__})."

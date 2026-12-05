@@ -213,7 +213,9 @@ class LiveReader:
                    "name": _text(vb, self.vs["mDriverName"][0], 32), "me": bool(vn("mIsPlayer")), "dist": vn("mLapDist"), "in_pits": bool(vn("mInPits")),
                    "laps": vn("mTotalLaps"), "penalties": vn("mNumPenalties"), "finish": vn("mFinishStatus"),
                    "pit_state": vn("mPitState"), "flag": vn("mFlag"),
-                   "last": _num(vb, self.vs["mLastLapTime"][0], "double"), "best": _num(vb, self.vs["mBestLapTime"][0], "double")}
+                   "last": _num(vb, self.vs["mLastLapTime"][0], "double"), "best": _num(vb, self.vs["mBestLapTime"][0], "double"),
+                   "sec_last": self._sectors(vb, "mLastSector1", "mLastSector2", "mLastLapTime"),
+                   "sec_best": self._sectors(vb, "mBestSector1", "mBestSector2", "mBestLapTime")}
             cars.append(car)
             me = car if car["me"] else me
         if me is None:
@@ -229,6 +231,14 @@ class LiveReader:
                 "me": me, "cars": cars, "fuel": tn("mFuel"), "fuel_cap": tn("mFuelCapacity"), "wear": wear,
                 "impact_t": tn("mLastImpactET"), "impact_mag": tn("mLastImpactMagnitude"), "lap": tn("mLapNumber"),
                 "tyre": _text(tb, f["mFrontTireCompoundName"][0], 18)}
+
+    def _sectors(self, vb: bytes, s1: str, s2: str, lap: str) -> list:
+        """Cumulative sector times [end of S1, end of S2, lap] from one scoring record (rFactor 2's mLastSector2 / mBestSector2
+        include sector 1); [] when the game's header has no such field."""
+        try:
+            return [_num(vb, self.vs[n][0], "double") for n in (s1, s2, lap)]
+        except (KeyError, struct.error, TypeError):
+            return []
 
     def race_gaps(self) -> Optional[tuple[int, Optional[float], Optional[float]]]:
         """(place, gap to the car ahead, gap to the car behind) in seconds, in a race; None otherwise. A gap of a lap or

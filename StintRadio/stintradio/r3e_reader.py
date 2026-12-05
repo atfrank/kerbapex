@@ -173,7 +173,9 @@ class R3EReader:
                         "dist": g("dist", "f"), "laps": g("completed"), "in_pits": bool(g("in_pit")),
                         "gap_front": g("delta_front", "f"), "gap_behind": g("delta_behind", "f"),
                         "finish": g("finish"), "speed": g("speed", "f"),
-                        "last": g("lap_prev", "f"), "best": g("lap_best", "f")})
+                        "last": g("lap_prev", "f"), "best": g("lap_best", "f"),
+                        "sec_last": list(struct.unpack_from("<3f", b, o + D["lap_prev"] - 8)),
+                        "sec_best": list(struct.unpack_from("<3f", b, o + D["lap_best"] - 8))})
         return out
 
     def standings(self) -> tuple[int, list[dict]]:
