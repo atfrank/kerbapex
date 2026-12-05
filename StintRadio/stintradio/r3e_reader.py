@@ -267,7 +267,8 @@ class R3EReader:
                 "stops": struct.unpack_from("<i", b, 920)[0],
                 "pit_window": tuple(struct.unpack_from("<3i", b, 836)),          # status, start, end (the game's own units)
                 "pit_min_s": struct.unpack_from("<f", b, 924)[0], "last_stop_s": struct.unpack_from("<f", b, 908)[0],
-                "game_fuel_per_lap": f("fuel_lap")}
+                "game_fuel_per_lap": f("fuel_lap"),
+                "pit_menu": tuple(struct.unpack_from("<12i", b, 856))}   # pit_menu_state_0..11 (r3e_fields): -1 n/a, 0 off, 1 ticked
 
 
 def available() -> bool:

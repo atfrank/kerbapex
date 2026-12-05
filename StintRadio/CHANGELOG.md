@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Pit plan by radio** (`pitmenu.py`): say "set the next stop to forty litres, mediums, all four", "fuel to the end, fronts only", "box on lap 32, two stops" or "read back the pit menu". The engineer works fuel given as laps, "to the end" or "full" into litres (kept within the tank), keeps the plan (a later call changes only what it names) and reads it back. **The game's own pit menu is not set**: no verified way to write it exists (Le Mans Ultimate's REST bodies are unchecked; RaceRoom's memory is read-only), so the engineer asks you to set it, and in RaceRoom says which menu ticks (fuel, front, rear tyres) still differ from the plan.
 - **Ask the engineer what times the others are doing**: each car's last and best lap and the fastest lap in every class (from the game's timing, LMU and RaceRoom) are now in the engineer's facts, with your gap to the class best and to each car near you; the `times` lookup lists a whole class (`fieldtimes.py`).
 - **Lap plan** (`live.lap_plan`, on by default): the engineer gives one plan at the start of each lap ("for the upcoming lap, try ...", up to three things: repeated habits first, then the costliest corners) instead of coaching corner by corner.
 - **Cheaper voice**: sentences are spoken from cached phrases (the driver's name, each sentence), so only new phrases are paid for. When ElevenLabs refuses for credits, it is not asked again for five minutes and the line is shown on the overlay.

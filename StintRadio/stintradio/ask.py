@@ -267,6 +267,11 @@ def pit_facts(svc, snap, w) -> str:
         else:
             out.append("Tyre wear rate is not measured yet.")
     out.append("Not known to the engineer: the time a stop costs in the pit lane, tyre compound choices and which stops rivals make.")
+    try:
+        from .pitmenu import fact
+        out.append(fact(getattr(svc, "pit_plan", None)))
+    except Exception:                                  # never let it stop an answer
+        pass
     return " ".join(out)
 
 
@@ -365,10 +370,38 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
     if cmd:
         say = "Corner coaching off." if cmd == "coaching_off" else "Corner coaching on."
         return Answer(say, question=question, command=cmd)
+    pit = pit_answer(svc, question)
+    if pit is not None:
+        return pit
     from . import tools
     return answer(question, facts(svc) + start_fuel_fact(svc, question) + leader_fact(svc, question)
                   + weather_fact(svc, question), client, model,
                   lookup=None if native_tools else (lambda req: tools.run(svc, req)), native_tools=native_tools)
+
+
+def pit_answer(svc, question: str) -> Optional[Answer]:
+    """A change to the next pit stop's plan ("forty litres, mediums, all four, box on lap 30") or a request to read it
+    back, answered here without Claude (pitmenu.py). The plan is kept on the service; later calls change only what
+    they name. None when the question is about something else. Never raises: a fault here leaves it to Claude."""
+    try:
+        from . import pitmenu
+        snap = getattr(svc, "snap", None)
+        new = pitmenu.parse(question)
+        if new is None:
+            if pitmenu.wants_read_back(question):
+                return Answer(pitmenu.read_back(getattr(svc, "pit_plan", None), snap), question=question)
+            return None
+        w = getattr(svc, "watch", None)
+        use = w.per_lap() if w is not None else None
+        if not use and snap and snap.get("game_fuel_per_lap", -1) > 0:
+            use = snap["game_fuel_per_lap"]
+        togo = w.laps_to_go(snap) if w is not None and snap else None
+        old = getattr(svc, "pit_plan", None)
+        plan = pitmenu.resolve(old.merged(new) if old is not None else new, snap, use, togo)
+        svc.pit_plan = plan
+        return Answer(pitmenu.confirm(plan, snap, getattr(svc, "pit_writer", None)), question=question)
+    except Exception:                                   # never let the pit plan stop an answer
+        return None
 
 
 def leader_fact(svc, question: str) -> str:
