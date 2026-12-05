@@ -260,7 +260,7 @@ class R3EReader:
                 "max_laps": laps if laps > 0 else 1_000_000,
                 "phase": 0, "yellow_state": 0,
                 "sector_flags": [max(0, struct.unpack_from("<i", b, O["sector_yellow"] + 4 * k)[0]) for k in range(3)],
-                "raining": 0.0, "wetness": 0.0, "track_len": f("layout_length"),
+                "raining": 0.0, "wetness": 0.0, "weather_data": False, "track_len": f("layout_length"),
                 "me": me, "cars": cars, "fuel": f("fuel"), "fuel_cap": f("fuel_cap"),
                 "wear": [f_ for f_ in struct.unpack_from("<4f", b, O["wear"])],
                 "impact_t": 0.0, "impact_mag": 0.0, "lap": i("completed") + 1, "tyre": "",

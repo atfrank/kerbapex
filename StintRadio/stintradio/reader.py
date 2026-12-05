@@ -230,7 +230,8 @@ class LiveReader:
                 "raining": sn("mRaining"), "wetness": sn("mAvgPathWetness"), "track_len": sn("mLapDist"),
                 "me": me, "cars": cars, "fuel": tn("mFuel"), "fuel_cap": tn("mFuelCapacity"), "wear": wear,
                 "impact_t": tn("mLastImpactET"), "impact_mag": tn("mLastImpactMagnitude"), "lap": tn("mLapNumber"),
-                "tyre": _text(tb, f["mFrontTireCompoundName"][0], 18)}
+                "tyre": _text(tb, f["mFrontTireCompoundName"][0], 18),
+                "cloud": sn("mDarkCloud") if "mDarkCloud" in si else None}      # rF2's 0..1 cloud, if the header has it
 
     def _sectors(self, vb: bytes, s1: str, s2: str, lap: str) -> list:
         """Cumulative sector times [end of S1, end of S2, lap] from one scoring record (rFactor 2's mLastSector2 / mBestSector2
