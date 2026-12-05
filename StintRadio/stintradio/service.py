@@ -119,6 +119,8 @@ class LiveService:
         self.start_fuel = QualiFuel()              # fuel a lap in qualifying, and the fuel to start the race with (kept across sessions)
         from .weather import WeatherLog
         self.weather = WeatherLog()                # rain spells and the track wetness trend, from the snapshots
+        self.pit_plan = None                       # the next stop's plan, changed by radio (pitmenu.py)
+        self.pit_writer = None                     # sets the game's pit menu: none is verified, so nothing is sent to the game
         self._lap_pit = False                      # the lap in progress included the pit lane: it is not judged or saved
         self._brief_pending: Optional[dict] = None # a briefing is due when the car stands on the grid
 
@@ -675,6 +677,7 @@ class LiveService:
         self.builder = LP.LapBuilder()
         self.rolling.clear()
         self._lap_pit = False
+        self.pit_plan = None                                # the driver's pit plan was for the last session
         if self.engineer is not None:
             self.engineer = Engineer(driver=self._driver_name(), settle=int(getattr(self.cfg, "coach_laps", 5)), plan_mode=bool(getattr(self.cfg, "lap_plan", True)))
             if self.radio is not None:
