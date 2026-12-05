@@ -19,6 +19,28 @@ LAP_FLAGS = {10: "ten", 5: "five", 3: "three", 2: "two"}
 TIME_MARKS = (30, 15, 10, 5)   # minutes to go
 WHEELS = ["front left", "front right", "rear left", "rear right"]
 TYRE_STEPS = (0.5, 0.75)       # fraction of tyre worn at which it is called
+TRAFFIC_GAP_S = 3.0            # a car of another class behind is called within this gap, in seconds
+TRAFFIC_WINDOW = 4.0           # seconds of gap readings that must all show it gaining
+TRAFFIC_MIN_SPAN = 3.0         # at least this many seconds (and four readings) of them before a call
+TRAFFIC_MIN_CLOSING = 2.0      # m/s: slower than this is not closing, just following
+TRAFFIC_ALONGSIDE = 10.0       # m: nearer than this they are beside us already
+TRAFFIC_JUMP = 150.0           # m/s of gap change between readings: a jump, not driving
+
+
+def _cls(v) -> str:
+    """A class name made comparable: '' when the game gives none."""
+    return v.strip().lower() if isinstance(v, str) else ""
+
+
+def _lap_time(v) -> Optional[float]:
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < 3600 else None
+
+
+def _say_gap(secs: float) -> str:
+    if secs < 1:
+        return "under a second"
+    whole = int(round(secs))
+    return f"about {words(whole)} {'second' if whole == 1 else 'seconds'}"
 
 
 def say_litres(x: float) -> str:
@@ -52,8 +74,10 @@ class RaceWatch:
     _wear_steps: set = field(default_factory=set)
     _raining: bool = False
     _wet_said: bool = False
-    _gaps: dict = field(default_factory=dict)      # car id -> (gap behind us in metres, time)
+    traffic_gap: float = TRAFFIC_GAP_S             # a car of another class is called within this many seconds
+    _gaps: dict = field(default_factory=dict)      # car id -> [(time, gap behind us in metres)] over TRAFFIC_WINDOW
     _traffic_said: dict = field(default_factory=dict)
+    _my_d: Optional[tuple] = None                  # (time, our lap distance) at the last snapshot
 
     def update(self, s: dict) -> list[Msg]:
         out: list[Msg] = []
@@ -264,21 +288,72 @@ class RaceWatch:
 
     # ---- traffic -------------------------------------------------------------------------------------------------
     def _traffic(self, s: dict, me: dict, out: list) -> None:
-        """A car of another class that is gaining on us from behind: said once per car, with the seconds to go."""
+        """A car of another class really behind us on track, within `traffic_gap` seconds and gaining: said once a
+        minute per car, with its class, its place and the gap as it is now.
+
+        Every condition is checked before it is said, so a wrong call is worse than none:
+        - class: both classes known and different (a car of our own class is a battle, not traffic);
+        - position: a real place, racing (not in the pits, not finished), and behind us on track by distance, not
+          alongside and not a lap's wrap away;
+        - the gap: in seconds at their speed (ours plus the closing rate), at most `traffic_gap`;
+        - gaining: the gap shrank over the last few seconds at every reading, not one noisy second, and when both lap
+          times are known their last lap was faster than ours."""
         n, now = s["track_len"], s["t"]
+        mine = self._my_speed(n, now, me["dist"])
         if not n or me["in_pits"]:
+            self._gaps.clear()
             return
+        my_cls, my_last = _cls(me.get("cls")), _lap_time(me.get("last"))
+        if my_last is None:                                      # LMU's "me" may lack it; the car list has it
+            my_last = next((_lap_time(c.get("last")) for c in s["cars"] if c.get("me")), None)
+        seen = set()
         for c in s["cars"]:
-            if c["me"] or c["in_pits"] or c["cls"] == me["cls"]:
+            cid = c.get("id")
+            seen.add(cid)
+            if c.get("me") or c.get("in_pits") or c.get("finish", 0) or not my_cls:
+                self._gaps.pop(cid, None)
+                continue
+            cls = _cls(c.get("cls"))
+            if not cls or cls == my_cls:
+                self._gaps.pop(cid, None)
                 continue
             gap = (me["dist"] - c["dist"]) % n
-            prev = self._gaps.get(c["id"])
-            self._gaps[c["id"]] = (gap, now)
-            if not prev or now - prev[1] < 0.5:
+            hist = [h for h in self._gaps.get(cid, []) if now - h[0] <= TRAFFIC_WINDOW]
+            if hist and (now <= hist[-1][0] or abs(gap - hist[-1][1]) / (now - hist[-1][0]) > TRAFFIC_JUMP):
+                hist = []                                         # a jump (pit exit, reset, the line): start over
+            hist.append((now, gap))
+            self._gaps[cid] = hist
+            if not TRAFFIC_ALONGSIDE < gap < n / 2:              # beside us, or really ahead of us
                 continue
-            closing = (prev[0] - gap) / (now - prev[1])
-            if gap < 450 and closing > 4 and gap / closing < 15 and now - self._traffic_said.get(c["id"], -1e9) > 60:
-                self._traffic_said[c["id"]] = now
-                secs = max(2, int(round(gap / closing)))
-                out.append(Msg(f"{c['cls']} car closing from behind, about {words(secs)} seconds.", priority=0,
-                               expires=8, kind="traffic"))
+            span = now - hist[0][0]
+            if len(hist) < 4 or span < TRAFFIC_MIN_SPAN:
+                continue
+            if any(b[1] > a[1] + 1.0 for a, b in zip(hist, hist[1:])):        # grew at some reading: not steadily gaining
+                continue
+            closing = (hist[0][1] - gap) / span
+            if closing < TRAFFIC_MIN_CLOSING or mine is None:
+                continue
+            gap_s = gap / max(mine + closing, 1.0)
+            if gap_s > self.traffic_gap:
+                continue
+            their_last = _lap_time(c.get("last"))
+            if my_last is not None and their_last is not None and their_last >= my_last:
+                continue                                          # not quicker lap over lap: a blip, not traffic
+            place = c.get("place")
+            if not isinstance(place, int) or isinstance(place, bool) or place < 1:
+                continue
+            if now - self._traffic_said.get(cid, -1e9) <= 60:
+                continue
+            self._traffic_said[cid] = now
+            out.append(Msg(f"{c['cls'].strip()} car, P{place}, {_say_gap(gap_s)} behind and closing.", priority=0,
+                           expires=8, kind="traffic"))
+        for cid in [k for k in self._gaps if k not in seen]:
+            del self._gaps[cid]
+
+    def _my_speed(self, n: float, now: float, dist: float) -> Optional[float]:
+        """Our speed in m/s from the lap distance between two snapshots (None until there are two)."""
+        prev, self._my_d = self._my_d, (now, dist)
+        if not prev or not n or now - prev[0] < 0.2 or now - prev[0] > 5:
+            return None
+        v = ((dist - prev[1]) % n) / (now - prev[0])
+        return v if v < 150 else None                            # more than 540 km/h: a reset, not speed
