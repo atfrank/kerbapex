@@ -257,6 +257,7 @@ class LiveReader:
                 pass
 
         one("tyre_c", lambda: [round(sum(v) / len(v) - 273.15, 1) for v in wheel("mTemperature")])     # Kelvin, across the tread
+        one("tyre_lcr", lambda: [[round(x - 273.15, 1) for x in v] for v in wheel("mTemperature")])  # left, centre, right
         one("press_kpa", lambda: [round(v[0], 1) for v in wheel("mPressure")])
         one("brake_c", lambda: [round(v[0] - 273.15, 1) for v in wheel("mBrakeTemp")])   # Kelvin in practice (the header
         #                                                         says Celsius, but the live game reads ~740 after a straight)

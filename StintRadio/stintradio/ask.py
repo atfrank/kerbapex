@@ -430,6 +430,9 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
     if cmd:
         say = "Corner coaching off." if cmd == "coaching_off" else "Corner coaching on."
         return Answer(say, question=question, command=cmd)
+    from .setuplab import wants_setup
+    if wants_setup(question) and hasattr(svc, "setup_now"):
+        return Answer("", question=question, command="setup")
     pit = pit_answer(svc, question)
     if pit is not None:
         return pit

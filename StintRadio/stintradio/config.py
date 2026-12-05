@@ -72,6 +72,8 @@ class LiveSettings(BaseModel):
     ptt_beep: bool = True              # a short tone when recording starts (high) and stops (low)
     build_requests: bool = True        # ask for something the engineer cannot do and it is built (sandboxed round), merged if its
                                        # checks pass, and StintRadio restarts at once with it (wishes.py)
+    setup_after_runs: bool = True      # LMU: after practice or qualifying (or "update my setup" on the radio), a new setup file
+                                       # next to yours with a few changes from the run's data (setuplab.py); nothing is sent to the game
     audio_out: str = ""                # where the engineer is heard: part of a sound output's name ("G325"); blank = the Windows default
     ptt_mic: str = ""                # microphone name as Windows lists it; blank = the first one found
     ptt_language: str = ""             # spoken language code for the question (en, nl); blank = detect

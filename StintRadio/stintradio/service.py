@@ -119,6 +119,10 @@ class LiveService:
         self.start_fuel = QualiFuel()              # fuel a lap in qualifying, and the fuel to start the race with (kept across sessions)
         from .weather import WeatherLog
         self.weather = WeatherLog()                # rain spells and the track wetness trend, from the snapshots
+        from .setuplab import SetupLab
+        self.setup_lab = SetupLab()                # practice/qualifying data for a new setup file (setuplab.py)
+        self._setup_busy = False
+        self.last_setup: dict = {}
         self.pit_plan = None                       # the next stop's plan, changed by radio (pitmenu.py)
         self.pit_writer = None                     # sets the game's pit menu: none is verified, so nothing is sent to the game
         self._lap_pit = False                      # the lap in progress included the pit lane: it is not judged or saved
@@ -343,6 +347,9 @@ class LiveService:
             return
         if ans is None:
             return
+        if ans.command == "setup":
+            self._radio(Msg(self.setup_now(), priority=0, expires=30.0, kind="answer"), gated=False)
+            return
         if ans.command:
             self.coaching = ans.command == "coaching_on"
             if self.speaker is not None and not self.coaching:
@@ -362,6 +369,63 @@ class LiveService:
         if ans.remember:
             self.memory.remember(ans.remember)
         self._radio(Msg(text, priority=0, expires=30.0, kind="answer"), gated=False)
+
+    def _setup_lab_step(self, snap, now: float) -> None:
+        """Practice and qualifying laps feed the setup lab; when the run is over, a new setup file is made."""
+        if self.replaying or not getattr(self.cfg, "setup_after_runs", True) or getattr(self.cfg, "game", "") == "replay":
+            return
+        s, lab = self.sample, self.setup_lab
+        if lab.add(snap, s.speed if s else 0.0, now, s.track if s else "", s.car if s else "") == "finished":
+            self.make_setup(*lab._ended)
+        elif snap is None and lab.idle_finished(now):
+            lab.handled = True
+            self.make_setup(lab.summary(), lab.track, lab.car, lab.kind)
+
+    def setup_now(self) -> str:
+        """Asked on the radio: a setup from the run so far."""
+        lab = self.setup_lab
+        if not lab.ready():
+            return "I need at least three clean laps in practice or qualifying to work out a setup."
+        if self._setup_busy:
+            return "I'm already working on the setup."
+        lab.handled = True
+        self.make_setup(lab.summary(), lab.track, lab.car, lab.kind)
+        return "Copy, working out the setup changes from this run."
+
+    def make_setup(self, summary: dict, track: str, car: str, kind: str) -> None:
+        if self._setup_busy:
+            return
+        self._setup_busy = True
+        threading.Thread(target=self._setup_work, args=(summary, track, car, kind), daemon=True).start()
+
+    def _setup_work(self, summary: dict, track: str, car: str, kind: str) -> None:
+        from . import setuplab
+        from .engineer import Msg
+        try:
+            from driverdirector import commentary
+            exe = commentary.find_claude_cli()
+            if not exe:
+                raise RuntimeError("the Claude CLI was not found")
+            src = setuplab.find_setup(Path(self.game_dir) / "UserData" / "player" / "Settings", car)
+            if src is None:
+                self._radio(Msg("I couldn't find your setup file for this car, so no setup changes.", priority=0,
+                                expires=120.0, kind="answer"), gated=True)
+                return
+            mem = getattr(self, "memory", None)
+            notes = mem.facts(track, car) if mem is not None else ""
+            asked = " | ".join(q.get("question", "") for q in list(self.qa)[-12:] if q.get("question"))
+            if asked:
+                notes = (notes + "\nWhat the driver said on the radio this session: " + asked).strip()
+            r = setuplab.make(summary, src, commentary.ClaudeCliClient(exe, timeout=90.0), kind, car, track, notes)
+            self.last_setup = {"file": str(r["file"]) if r["file"] else "", "changes": r["changes"], "say": r["say"],
+                               "from": str(src), "data": summary}
+            self._radio(Msg(r["say"], priority=0, expires=300.0, kind="answer"), gated=True)
+        except Exception as e:
+            self.error = f"setup failed: {str(e)[:200]}"
+            self._radio(Msg("Sorry, I couldn't work out the setup this time.", priority=0, expires=120.0, kind="answer"),
+                        gated=True)
+        finally:
+            self._setup_busy = False
 
     def _wishes(self):
         """The builder of things asked for on the radio: only for the live engineer (not a replay or a video's copy)."""
@@ -419,6 +483,10 @@ class LiveService:
                             self._radio(m)
                     if self.watch is not None:
                         snap = self.snap = self.reader.race_snapshot()
+                        try:
+                            self._setup_lab_step(snap, t0)
+                        except Exception:                 # the setup lab must never stop the race calls
+                            pass
                         try:
                             self.weather.update(snap)
                         except Exception:                 # the weather log must never stop the race calls
