@@ -57,7 +57,7 @@ def parse(spec: dict, snap: dict) -> Optional[Job]:
     return None
 
 
-def report(topic: str, snap: dict, watch, gaps) -> str:
+def report(topic: str, snap: dict, watch, gaps, weather=None) -> str:
     me = snap["me"]
     if topic == "tyres":
         avg, worst = watch.tyre_wear(snap)
@@ -85,6 +85,11 @@ def report(topic: str, snap: dict, watch, gaps) -> str:
                 text += f", gap behind {say_gap(gaps[2])}"
         return text + "."
     if topic == "weather":
+        try:
+            from .weather import say as say_weather
+            return say_weather(weather, snap)
+        except (TypeError, ValueError, KeyError, AttributeError, IndexError, ZeroDivisionError):
+            weather = None
         if snap["raining"] >= 0.05:
             return f"It's raining, track wetness {words(int(round(snap['wetness'] * 100)))} percent."
         return f"Dry. Track wetness {words(int(round(snap['wetness'] * 100)))} percent."
@@ -131,8 +136,9 @@ class JobBook:
     def clear(self) -> None:
         self.jobs.clear()
 
-    def due(self, snap: Optional[dict], watch, gaps) -> list[Msg]:
-        """The jobs whose time has come, as calls (a timed job is done once; a condition rearms when it stops holding)."""
+    def due(self, snap: Optional[dict], watch, gaps, weather=None) -> list[Msg]:
+        """The jobs whose time has come, as calls (a timed job is done once; a condition rearms when it stops holding).
+        weather: the service's weather.WeatherLog, for the rain so far and the wetness trend in a weather report."""
         if not snap or watch is None:
             return []
         out, keep = [], []
@@ -144,7 +150,7 @@ class JobBook:
                 j.armed = not now
                 keep.append(j)
             elif (j.kind == "laps" and snap["me"]["laps"] >= j.at) or (j.kind == "minutes" and snap["t"] >= j.at):
-                out.append(Msg(report(j.topic, snap, watch, gaps), priority=1, expires=30, kind="job"))
+                out.append(Msg(report(j.topic, snap, watch, gaps, weather), priority=1, expires=30, kind="job"))
             else:
                 keep.append(j)
         self.jobs = keep

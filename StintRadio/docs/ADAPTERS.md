@@ -96,6 +96,9 @@ Return `None` when the car is not on track (menus, replays, garage).
 Keys: `session` (10 and up is a race), `t`, `end_t`, `max_laps`, `phase`, `yellow_state`, `sector_flags`, `raining`, `wetness`, `track_len`,
 `me`, `cars`, `fuel`, `fuel_cap`, `wear` (4 values, 1 new to 0 gone), `impact_t`, `impact_mag`, `lap`, `tyre`. Each car in `cars` (and `me`) has
 `id`, `name`, `cls`, `place`, `me` (exactly one), `dist`, `laps`, `in_pits`, `finish`, and where the sim has them `penalties`, `flag`, `pit_state`.
+Optional weather keys: `cloud` (0..1, or `None`), `weather_data` (`False` when the sim has no rain or wetness at all, so the engineer
+says so), and `forecast` (a list of `{"in_s": seconds from now, "rain": 0..1}`, only from a verified source of the game's forecast;
+no adapter has one yet). Without a forecast the engineer gives the rain so far and the track wetness trend, never a guessed forecast.
 
 ### The rest
 

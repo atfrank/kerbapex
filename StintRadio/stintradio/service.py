@@ -117,6 +117,8 @@ class LiveService:
         self._info: Optional[dict] = None          # the game's session information with the latest reading
         from .startfuel import QualiFuel
         self.start_fuel = QualiFuel()              # fuel a lap in qualifying, and the fuel to start the race with (kept across sessions)
+        from .weather import WeatherLog
+        self.weather = WeatherLog()                # rain spells and the track wetness trend, from the snapshots
         self._lap_pit = False                      # the lap in progress included the pit lane: it is not judged or saved
         self._brief_pending: Optional[dict] = None # a briefing is due when the car stands on the grid
 
@@ -415,13 +417,17 @@ class LiveService:
                             self._radio(m)
                     if self.watch is not None:
                         snap = self.snap = self.reader.race_snapshot()
+                        try:
+                            self.weather.update(snap)
+                        except Exception:                 # the weather log must never stop the race calls
+                            pass
                         if snap and g and g[1] is not None and g[1] < 12 and self.sample is not None and self.sample.track_len:
                             a = self._car_ahead(snap)
                             if a is not None and not a.get("in_pits"):
                                 me = snap["me"]
                                 self.battle.update(snap["t"], (me["laps"], me["dist"]), (a["laps"], a["dist"]), a["name"],
                                                    self.sample.track_len)
-                        for m in (self.watch.update(snap) if snap else []) + self.jobs.due(snap, self.watch, self.gaps):
+                        for m in (self.watch.update(snap) if snap else []) + self.jobs.due(snap, self.watch, self.gaps, getattr(self, "weather", None)):
                             self._radio(m)
                         if snap and self.sample is not None and not self.replaying:
                             for m in self.start_fuel.update(snap, self._kind(), self.sample.track, self.sample.car,

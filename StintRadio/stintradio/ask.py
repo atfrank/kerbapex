@@ -48,11 +48,16 @@ SYSTEM = (
     "ask for it in laps or minutes.\n"
     "LEADER COMPARISON: when the driver asks where they lose time to the leader (sectors, corners), use the LEADER "
     "COMPARISON facts: name the sector that loses the most and by how much, then the corners that lose the most. If "
-    "corner by corner is not known, say so in a few words."
+    "corner by corner is not known, say so in a few words.\n"
+    "WEATHER: when the driver asks about rain, the forecast or the track getting wetter or drier, use the WEATHER facts: "
+    "when the rain started and how long it has lasted (or lasted), the track wetness and which way it is going, and when "
+    "it reaches wets or slicks at that rate. If the facts say there is no forecast, say so in a few words; never invent "
+    "when rain will come or how long it will last."
 )
 
 
 LEADER_Q = re.compile(r"\b(leader|leading|p1|sectors?|split|splits)\b", re.I)
+WEATHER_Q = re.compile(r"\b(weather|forecast|rain\w*|wet\w*|dry\w*|drying|cloud\w*|showers?|storm\w*|slicks?)\b", re.I)
 
 
 @dataclass
@@ -361,7 +366,8 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
         say = "Corner coaching off." if cmd == "coaching_off" else "Corner coaching on."
         return Answer(say, question=question, command=cmd)
     from . import tools
-    return answer(question, facts(svc) + start_fuel_fact(svc, question) + leader_fact(svc, question), client, model,
+    return answer(question, facts(svc) + start_fuel_fact(svc, question) + leader_fact(svc, question)
+                  + weather_fact(svc, question), client, model,
                   lookup=None if native_tools else (lambda req: tools.run(svc, req)), native_tools=native_tools)
 
 
@@ -373,6 +379,19 @@ def leader_fact(svc, question: str) -> str:
     try:
         from .leadergap import report
         txt = report(svc)
+    except (TypeError, ValueError, KeyError, AttributeError, IndexError, ZeroDivisionError):    # never let it stop an answer
+        return ""
+    return "\n" + txt if txt else ""
+
+
+def weather_fact(svc, question: str) -> str:
+    """When the driver asks about rain, the forecast or the track wetness: the rain so far, the wetness trend and the
+    forecast if the game gives one (weather.report). '' otherwise, to keep the prompt short."""
+    if not WEATHER_Q.search(question or ""):
+        return ""
+    try:
+        from .weather import report
+        txt = report(getattr(svc, "weather", None), getattr(svc, "snap", None))
     except (TypeError, ValueError, KeyError, AttributeError, IndexError, ZeroDivisionError):    # never let it stop an answer
         return ""
     return "\n" + txt if txt else ""
