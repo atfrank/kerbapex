@@ -23,6 +23,8 @@ DESCRIPTION = (
     '- {"tool":"compare","a":"last","b":"best","from_m":0,"to_m":4000}: the time difference and speeds of two laps '
     "between two lap distances (use turn distances from the CORNERS facts).\n"
     '- {"tool":"laps"}: the driver\'s saved laps for this track and car, fastest first, and this session\'s laps.\n'
+    '- {"tool":"times","class":"mine|all|<class name>"}: every other car\'s last and best lap from the game\'s timing '
+    "(the FIELD LAP TIMES facts list only the cars near the driver).\n"
     "Lap distances are metres from the start line. Use at most two lookups, then reply. Prefer the facts when they already "
     "contain the answer."
 )
@@ -115,6 +117,9 @@ def run(svc, req: dict) -> str:
             if log:
                 parts.append("This session: " + ", ".join(f"lap {n} {t:.3f}" for n, t in log[-10:]) + ".")
             return " ".join(parts) or "No laps yet."
+        if name == "times":
+            from .fieldtimes import lookup
+            return lookup(getattr(svc, "snap", None), req.get("class", "mine"))[:MAX_CHARS * 2]
         return f"Unknown tool {name!r}."
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, ZeroDivisionError) as e:
         return f"That lookup failed ({type(e).__name__})."

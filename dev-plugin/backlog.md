@@ -25,6 +25,9 @@ Rounds pick the top unticked item. Dashboards first. Tick an item when done and 
 - [ ] Session history page: list recordings, replay a lap, compare two laps.
 - [ ] Export a session summary (markdown / PDF) after a race.
 
+- [x] **Other cars' lap times for the engineer** (asked on the radio): each car's last and best lap and every class's fastest lap in the facts, plus a `times` lookup. improve/20261205-133841-auto1
+- [ ] Show the field's lap times on `/race` (a small class table: place, name, last, best, gap to your best), and a call when a rival in class sets a new class best.
+
 ## Reliability
 - [ ] Settings validation with a clear on-page error when `settings.json` cannot be read (no silent defaults).
 - [ ] Soak test: replay a long recording through the engineer and check memory and CPU stay flat.
@@ -41,7 +44,10 @@ Rounds pick the top unticked item. Dashboards first. Tick an item when done and 
 - Native overlay (improve/20261101-153205-auto1): GDI+ through ctypes draws anti-aliased paths into a premultiplied DIB section, which `UpdateLayeredWindow` takes as it is, with no extra package. A 640x420 frame took about 3 ms here (made-up data, no window update), since what never moves is drawn once and copied. Text goes through paths, so it has an outline but no font fallback: draw symbols such as the chips' arrows as shapes. `GdipSaveImageToFile` failed with status 10 (cause not found), so PNGs are written by a small encoder instead. A fully clear pixel of a layered window lets the mouse through, so edit mode lays a faint sheet over the whole window.
 - `dev-plugin/scripts/overlay_preview.py OUT_DIR` renders the native overlay over dark, bright and busy backdrops to PNG, with no window. Unlike the Edge page, the native window does not remember the track between runs (no localStorage): it fetches it again on start.
 
+- Field lap times (improve/20261205-133841-auto1): both readers' `race_snapshot` cars now carry `last` and `best` (seconds; -1 or 0 = none). LMU reads `mLastLapTime` / `mBestLapTime` from the scoring records, the same fields `standings()` already read. RaceRoom has no whole-lap field per driver: the lap is the last of the cumulative `sector_time_previous_self[3]` / `sector_time_best_self[3]`, which DriverDirector's `raceroom_telemetry` measured in game at 200/212 from its record start; StintRadio's records start 4 bytes later (`DRIVERS_AT` 2012, name at 0), so they are 196/208 here. Only checked with made-up frames and snapshots, not in a live race. They are optional keys (not in `contract.CAR_KEYS`), so other adapters keep working and simply give no times. `ask.facts` lists only the driver's class (the leader plus the cars around, 12 at most) and each other class's best, to keep the prompt short.
+
 ## Done
 (rounds move items here with the branch name)
 - Animated track map: improve/20261101-115120-auto1
 - Native overlay engine (the default): improve/20261101-153205-auto1
+- Other cars' lap times for the engineer: improve/20261205-133841-auto1

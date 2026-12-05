@@ -212,7 +212,8 @@ class LiveReader:
             car = {"id": vn("mID"), "place": vn("mPlace"), "cls": _text(vb, self.vs["mVehicleClass"][0], 32),
                    "name": _text(vb, self.vs["mDriverName"][0], 32), "me": bool(vn("mIsPlayer")), "dist": vn("mLapDist"), "in_pits": bool(vn("mInPits")),
                    "laps": vn("mTotalLaps"), "penalties": vn("mNumPenalties"), "finish": vn("mFinishStatus"),
-                   "pit_state": vn("mPitState"), "flag": vn("mFlag")}
+                   "pit_state": vn("mPitState"), "flag": vn("mFlag"),
+                   "last": _num(vb, self.vs["mLastLapTime"][0], "double"), "best": _num(vb, self.vs["mBestLapTime"][0], "double")}
             cars.append(car)
             me = car if car["me"] else me
         if me is None:
