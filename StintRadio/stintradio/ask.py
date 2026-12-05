@@ -42,7 +42,10 @@ SYSTEM = (
     "note the driver asks you to forget. Otherwise null.\n"
     "PIT STRATEGY: when the driver asks about a pit stop, strategy, tyres or fuel, use the PIT STRATEGY facts. Say whether "
     "a stop is needed (fuel and tyres), which lap to box, what to do at the stop (litres, tyres), and, in a few words, what "
-    "you do not know. Always give a recommendation when the facts allow it."
+    "you do not know. Always give a recommendation when the facts allow it.\n"
+    "START FUEL: when the driver asks how much fuel to start the race with, give the litres from the START FUEL facts "
+    "(the fuel used per clean qualifying lap, the race length, a lap in hand). If the race length is not in the facts, "
+    "ask for it in laps or minutes."
 )
 
 
@@ -133,6 +136,18 @@ def facts(svc) -> str:
     pit = pit_facts(svc, snap, w)
     if pit:
         lines.append(pit)
+    sf = getattr(svc, "start_fuel", None)
+    if sf is not None:
+        try:
+            race = svc._race_info() if svc._kind() == "race" else None
+        except (AttributeError, TypeError, ValueError):
+            race = None
+        try:
+            line = sf.facts(race)
+        except (TypeError, ValueError, KeyError, AttributeError, ZeroDivisionError):    # never let it stop an answer
+            line = ""
+        if line:
+            lines.append(line)
     g = getattr(svc, "gaps", None)
     if g:
         a, b = g[1], g[2]
@@ -340,5 +355,25 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
         say = "Corner coaching off." if cmd == "coaching_off" else "Corner coaching on."
         return Answer(say, question=question, command=cmd)
     from . import tools
-    return answer(question, facts(svc), client, model, lookup=None if native_tools else (lambda req: tools.run(svc, req)),
-                  native_tools=native_tools)
+    return answer(question, facts(svc) + start_fuel_fact(svc, question), client, model,
+                  lookup=None if native_tools else (lambda req: tools.run(svc, req)), native_tools=native_tools)
+
+
+def start_fuel_fact(svc, question: str) -> str:
+    """When the driver asks about fuel and names a race length ("45 minute race", "20 laps"), the start fuel for it,
+    worked out here so Claude only has to say it."""
+    sf = getattr(svc, "start_fuel", None)
+    if sf is None or not re.search(r"\b(fuel|litres?|liters?)\b", question, re.I):
+        return ""
+    try:
+        from .startfuel import race_length
+        laps, minutes = race_length(question)
+        if not laps and not minutes:
+            return ""
+        need = sf.need(laps, minutes)
+    except (TypeError, ValueError, KeyError, AttributeError, ZeroDivisionError):
+        return ""
+    if need is None:
+        return ("\nThe race length the driver gave: " + (f"{laps:.0f} laps" if laps else f"{minutes:.0f} minutes")
+                + ". No clean qualifying or practice lap measured yet, so the start fuel cannot be worked out.")
+    return "\nFor the race length the driver gave: " + need.fact()

@@ -25,6 +25,8 @@ DESCRIPTION = (
     '- {"tool":"laps"}: the driver\'s saved laps for this track and car, fastest first, and this session\'s laps.\n'
     '- {"tool":"times","class":"mine|all|<class name>"}: every other car\'s last and best lap from the game\'s timing '
     "(the FIELD LAP TIMES facts list only the cars near the driver).\n"
+    '- {"tool":"start_fuel","laps":20} or {"tool":"start_fuel","minutes":45}: litres to start a race of that length '
+    "with, from the fuel used per clean qualifying lap, plus a lap in hand.\n"
     "Lap distances are metres from the start line. Use at most two lookups, then reply. Prefer the facts when they already "
     "contain the answer."
 )
@@ -120,6 +122,15 @@ def run(svc, req: dict) -> str:
         if name == "times":
             from .fieldtimes import lookup
             return lookup(getattr(svc, "snap", None), req.get("class", "mine"))[:MAX_CHARS * 2]
+        if name == "start_fuel":
+            sf = getattr(svc, "start_fuel", None)
+            laps, minutes = float(req.get("laps") or 0), float(req.get("minutes") or 0)
+            if sf is None or sf.rate() is None:
+                return "No clean qualifying or practice lap measured yet, so the fuel use per lap is not known."
+            if not (0 < laps <= 500 or 0 < minutes <= 1440):
+                return "Give the race length: laps or minutes."
+            need = sf.need(laps if 0 < laps <= 500 else 0, minutes if 0 < minutes <= 1440 else 0)
+            return need.fact() if need is not None else "That race length cannot be worked out."
         return f"Unknown tool {name!r}."
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, ZeroDivisionError) as e:
         return f"That lookup failed ({type(e).__name__})."
