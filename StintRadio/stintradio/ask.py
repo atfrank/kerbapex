@@ -45,8 +45,14 @@ SYSTEM = (
     "you do not know. Always give a recommendation when the facts allow it.\n"
     "START FUEL: when the driver asks how much fuel to start the race with, give the litres from the START FUEL facts "
     "(the fuel used per clean qualifying lap, the race length, a lap in hand). If the race length is not in the facts, "
-    "ask for it in laps or minutes."
+    "ask for it in laps or minutes.\n"
+    "LEADER COMPARISON: when the driver asks where they lose time to the leader (sectors, corners), use the LEADER "
+    "COMPARISON facts: name the sector that loses the most and by how much, then the corners that lose the most. If "
+    "corner by corner is not known, say so in a few words."
 )
+
+
+LEADER_Q = re.compile(r"\b(leader|leading|p1|sectors?|split|splits)\b", re.I)
 
 
 @dataclass
@@ -355,8 +361,21 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
         say = "Corner coaching off." if cmd == "coaching_off" else "Corner coaching on."
         return Answer(say, question=question, command=cmd)
     from . import tools
-    return answer(question, facts(svc) + start_fuel_fact(svc, question), client, model,
+    return answer(question, facts(svc) + start_fuel_fact(svc, question) + leader_fact(svc, question), client, model,
                   lookup=None if native_tools else (lambda req: tools.run(svc, req)), native_tools=native_tools)
+
+
+def leader_fact(svc, question: str) -> str:
+    """When the driver asks about the leader or sectors, where they lose time to the class leader (sectors from the
+    game's timing, corners from the leader's recorded lap). '' otherwise, to keep the prompt short."""
+    if not LEADER_Q.search(question or ""):
+        return ""
+    try:
+        from .leadergap import report
+        txt = report(svc)
+    except (TypeError, ValueError, KeyError, AttributeError, IndexError, ZeroDivisionError):    # never let it stop an answer
+        return ""
+    return "\n" + txt if txt else ""
 
 
 def start_fuel_fact(svc, question: str) -> str:
