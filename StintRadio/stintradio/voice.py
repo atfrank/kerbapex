@@ -181,6 +181,7 @@ def master_folder(folder: Path, drive: float = 6.0, run=subprocess.run) -> Path:
 
 
 OUTPUT = ""                     # live.audio_out: part of a sound output's name ("G325"); blank = the Windows default output
+ONLY = False                    # live.audio_out_only: never fall back to the Windows default when OUTPUT is missing or fails
 _stop_evt = threading.Event()
 
 
@@ -199,15 +200,47 @@ def output_devices() -> list[str]:
     return out
 
 
+def pick_output(name: str, devices: list[str]) -> Optional[int]:
+    """The index of the first device whose name contains `name` (case ignored); an exact name wins over a partial one."""
+    n = (name or "").strip().lower()
+    if not n:
+        return None
+    low = [d.lower() for d in devices]
+    if n in low:
+        return low.index(n)
+    return next((i for i, d in enumerate(low) if n in d), None)
+
+
 def output_index(name: str) -> Optional[int]:
     """The waveOut device whose name contains `name` (case ignored), or None (then the Windows default is used)."""
-    n = (name or "").strip().lower()
-    if not n or sys.platform != "win32":
+    if not (name or "").strip() or sys.platform != "win32":
         return None
     try:
-        return next((i for i, d in enumerate(output_devices()) if n in d.lower()), None)
+        return pick_output(name, output_devices())
     except Exception:
         return None
+
+
+def route_plan(name: str, only: bool, dev: Optional[int]) -> str:
+    """Where a sound goes: "device" (the chosen output), "default" (Windows default) or "silent" (chosen output missing and
+    the driver asked for it only, so never the TV)."""
+    if dev is not None:
+        return "device"
+    return "silent" if (name or "").strip() and only else "default"
+
+
+def audio_route(name: Optional[str] = None, only: Optional[bool] = None, devices: Optional[list[str]] = None) -> dict:
+    """What the panel and the health route show: the chosen output, whether Windows has it now, and the outputs to pick from."""
+    name = OUTPUT if name is None else name
+    only = ONLY if only is None else only
+    if devices is None:
+        try:
+            devices = output_devices() if sys.platform == "win32" else []
+        except Exception:
+            devices = []
+    dev = pick_output(name, devices)
+    return {"audio_out": name or "", "only": bool(only), "found": devices[dev] if dev is not None else "",
+            "route": route_plan(name, only, dev), "devices": [d for d in devices if d]}
 
 
 def play_pcm(data: bytes, rate: int, channels: int, width: int, device: int) -> None:
@@ -259,6 +292,9 @@ def _stop_sync() -> None:
 def _play_sync(path: str) -> None:
     _stop_evt.clear()
     dev = output_index(OUTPUT)
+    if route_plan(OUTPUT, ONLY, dev) == "silent":
+        play_log(f"audio_out {OUTPUT!r} not found and audio_out_only is on: not played anywhere else ({Path(path).name})")
+        return
     if dev is not None:
         try:
             import wave
@@ -266,7 +302,13 @@ def _play_sync(path: str) -> None:
                 if w.getcomptype() == "NONE" and w.getsampwidth() in (1, 2):
                     play_pcm(w.readframes(w.getnframes()), w.getframerate(), w.getnchannels(), w.getsampwidth(), dev)
                     return
+                if ONLY:
+                    play_log(f"audio_out {OUTPUT!r}: {Path(path).name} is not plain PCM and audio_out_only is on: not played")
+                    return
         except Exception as e:
+            if ONLY:
+                play_log(f"audio_out {OUTPUT!r} failed and audio_out_only is on: not played: {str(e)[:120]}")
+                return
             play_log(f"audio_out {OUTPUT!r} failed, default output used: {str(e)[:120]}")
     import winsound
     winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_NODEFAULT)
@@ -275,6 +317,8 @@ def _play_sync(path: str) -> None:
 def tone(freq: float, ms: int) -> None:
     """A short beep on the chosen output (the push-to-talk tones); the Windows beep when no output is chosen."""
     dev = output_index(OUTPUT)
+    if route_plan(OUTPUT, ONLY, dev) == "silent":
+        return
     if dev is None:
         import winsound
         winsound.Beep(int(freq), ms)

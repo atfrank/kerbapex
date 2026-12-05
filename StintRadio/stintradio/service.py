@@ -155,6 +155,7 @@ class LiveService:
             from .ducking import Ducker
             self.ducker = Ducker(float(getattr(c, "duck_game_db", 0.0)), data_dir() / "duck_state.json")
             voice.OUTPUT = getattr(c, "audio_out", "")
+            voice.ONLY = bool(getattr(c, "audio_out_only", False))
             self.speaker = voice.Speaker(voice.master_folder(folder, self.drive), ducker=self.ducker)
         if getattr(c, "style", "countdown") == "engineer":
             from .engineer import Engineer
