@@ -26,6 +26,8 @@ Rounds pick the top unticked item. Dashboards first. Tick an item when done and 
 - [ ] Export a session summary (markdown / PDF) after a race.
 
 - [x] **Other cars' lap times for the engineer** (asked on the radio): each car's last and best lap and every class's fastest lap in the facts, plus a `times` lookup. improve/20261205-133841-auto1
+- [x] **"Car closing from behind" only when it is true** (asked on the radio): another class, really behind on track, within a stated gap (3 s, `RaceWatch.traffic_gap`) and gaining steadily, quicker lap over lap when both lap times are known; the call says class, place and gap. improve/20261205-134558-auto1
+- [ ] Make the traffic gap (`traffic_gap`, 3 s) a setting, and show the incoming car on `/race` (and the native overlay) as well as on the radio.
 - [ ] Show the field's lap times on `/race` (a small class table: place, name, last, best, gap to your best), and a call when a rival in class sets a new class best.
 
 ## Reliability
@@ -45,9 +47,11 @@ Rounds pick the top unticked item. Dashboards first. Tick an item when done and 
 - `dev-plugin/scripts/overlay_preview.py OUT_DIR` renders the native overlay over dark, bright and busy backdrops to PNG, with no window. Unlike the Edge page, the native window does not remember the track between runs (no localStorage): it fetches it again on start.
 
 - Field lap times (improve/20261205-133841-auto1): both readers' `race_snapshot` cars now carry `last` and `best` (seconds; -1 or 0 = none). LMU reads `mLastLapTime` / `mBestLapTime` from the scoring records, the same fields `standings()` already read. RaceRoom has no whole-lap field per driver: the lap is the last of the cumulative `sector_time_previous_self[3]` / `sector_time_best_self[3]`, which DriverDirector's `raceroom_telemetry` measured in game at 200/212 from its record start; StintRadio's records start 4 bytes later (`DRIVERS_AT` 2012, name at 0), so they are 196/208 here. Only checked with made-up frames and snapshots, not in a live race. They are optional keys (not in `contract.CAR_KEYS`), so other adapters keep working and simply give no times. `ask.facts` lists only the driver's class (the leader plus the cars around, 12 at most) and each other class's best, to keep the prompt short.
+- Traffic call (improve/20261205-134558-auto1): the old check compared two readings one second apart and fired at "15 s to catch" within 450 m, so one noisy second (or a car leaving the pits) could set it off, and the seconds it said were time-to-catch, not the gap. Now: at least four readings over 3 s, none growing by over a metre, closing at 2 m/s or more; a gap change of over 150 m/s between readings (pit exit, the line, a reset) starts the history over; the gap in seconds is metres over their speed (ours from our lap distance, plus the closing rate); classes are compared trimmed and case-blind, an empty class never counts; a car beside us (under 10 m), more than half a lap back, in the pits, finished or without a place is left out. Only checked with made-up snapshots, not in a live multiclass race.
 
 ## Done
 (rounds move items here with the branch name)
 - Animated track map: improve/20261101-115120-auto1
 - Native overlay engine (the default): improve/20261101-153205-auto1
 - Other cars' lap times for the engineer: improve/20261205-133841-auto1
+- Traffic call only when a faster class car is really closing: improve/20261205-134558-auto1
