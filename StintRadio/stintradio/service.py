@@ -72,6 +72,8 @@ class LiveService:
         from .ffb import FFBWatch
         self.ffb = FFBWatch()
         self._guide_from: Optional[int] = None     # the lap the corner guide began on
+        self.turn_calls_on: Optional[bool] = None  # "stop calling the turns" on the radio: overrides live.turn_calls until restart
+        self._said_turn: set = set()               # (lap the corner is on, corner number) already named
         self._race_check = 0.0
         self.said_text: list = []
         self.reader: Optional[LiveReader] = None
@@ -206,6 +208,36 @@ class LiveService:
         g = getattr(self.cfg, "corner_guide", 0)
         return g > 0 and self._guide_from is not None and s.lap - self._guide_from < g
 
+    TURN_ETA = (3.6, 8.5)       # seconds before a corner's braking point (or 60 m before its apex) the turn number is said
+    FOCUS_ETA = 5.5             # the focus call ("Turn five, brake later.") is made from here in: wait for it, it names the turn
+
+    def _turn_step(self, s) -> None:
+        """Say the turn number before each corner ("Turn one."), numbered as in the reference lap's corner map. Engineer
+        style only, not in the corner-guide laps (that call already names the turn) and not in a replay (video runs)."""
+        on = self.turn_calls_on if self.turn_calls_on is not None else getattr(self.cfg, "turn_calls", True)
+        eng = self.engineer
+        if not on or eng is None or self.replaying or s.speed <= 60 or self._guiding(s):
+            return
+        lo, hi = self.TURN_ETA
+        v = s.speed / 3.6
+        for c in self.coach.corners:
+            mark = c.brake if c.brake is not None else c.apex - 60
+            ahead = (mark - s.dist) % s.track_len if s.track_len else mark - s.dist
+            lap = s.lap + (1 if s.track_len and mark < s.dist else 0)      # a corner past the line belongs to the next lap
+            key = (lap, c.n)
+            if key in self._said_turn or not lo <= ahead / v <= hi:
+                continue
+            focus_call = c.n == eng.focus and bool(eng.focus_tip) and not eng.plan_mode
+            if focus_call:
+                if (s.lap, c.n) in self._said_focus and eng._tip_lap.get(c.n) == eng._laps:
+                    self._said_turn.add(key)              # the focus call was made just now and named it
+                    continue
+                if ahead / v > self.FOCUS_ETA:
+                    continue                              # not yet: the focus call may come first
+            self._said_turn.add(key)
+            self._radio(eng.turn_call(c.n))
+        self._said_turn = {k for k in self._said_turn if s.lap <= k[0] <= s.lap + 1}
+
     def _driver_name(self) -> str:
         """The first name the engineer uses: live.driver_name, else the player's name from the game (RaceRoom)."""
         name = (getattr(self.cfg, "driver_name", "") or "").strip()
@@ -216,7 +248,7 @@ class LiveService:
                 name = ""
         return name.split()[0] if name else ""
 
-    CORNER_KINDS = {"plan", "guide", "focus", "habit", "debrief", "line", "praise", "shift", "experiment"}
+    CORNER_KINDS = {"plan", "guide", "turn","focus", "habit", "debrief", "line", "praise", "shift", "experiment"}
 
     def quiet(self, secs: float = 3.0) -> bool:
         """True on a straight: off the brakes, and the next braking point of the reference is far enough away to say
@@ -353,7 +385,9 @@ class LiveService:
         if ans.command == "setup":
             self._radio(Msg(self.setup_now(), priority=0, expires=30.0, kind="answer"), gated=False)
             return
-        if ans.command:
+        if ans.command in ("turns_on", "turns_off"):
+            self.turn_calls_on = ans.command == "turns_on"
+        elif ans.command:
             self.coaching = ans.command == "coaching_on"
             if self.speaker is not None and not self.coaching:
                 self.speaker.interrupt()            # what was queued for the corners goes too
@@ -670,7 +704,11 @@ class LiveService:
                                     self._said_focus.add((s.lap, c.n))
                                     self.engineer._tip_lap[c.n] = self.engineer._laps
                                 self._radio(self.engineer.guide(c.n, c.look, c.brake_peak, tip))
-                tmode = getattr(self.cfg, "throttle_cue", "focus")
+                try:
+                    self._turn_step(s)
+                except Exception as e:                   # a new call must never stop the coaching loop
+                    self.error = f"turn calls: {str(e)[:120]}"
+                tmode =getattr(self.cfg, "throttle_cue", "focus")
                 if tmode != "off":
                     guiding = guide > 0 and self._guide_from is not None and s.lap - self._guide_from < guide
                     tc = (self.coach.corners if tmode == "all" or guiding else

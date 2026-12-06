@@ -373,6 +373,12 @@ class Engineer:
             text += " " + tip[:1].upper() + tip[1:] + "."
         return Msg(text, priority=1, expires=8.0, kind="guide")
 
+    @staticmethod
+    def turn_call(num: int) -> "Msg":
+        """The turn number before a corner ("Turn one."), from the reference lap's corner map. Always worded the same, so
+        the voice clip is made once per corner and cached; stale (dropped) once the corner is reached."""
+        return Msg(f"Turn {words(num)}.", priority=1, expires=4.0, kind="turn")
+
     def line_comment(self, notes: list) -> Optional["Msg"]:
         """After a lap: the one corner where the car was furthest off the reference line, said once, with the numbers.
         Not said for a corner the habit finder is already talking about."""

@@ -93,9 +93,20 @@ def greeting_reply(text: str, driver: str = "", pick: int = 0) -> Optional[str]:
     return GREET_REPLIES[pick % len(GREET_REPLIES)].format(n=f", {driver}" if driver else "")
 
 
+_TURNS = r"(?:(?:turn|corner)s?\s+(?:numbers?|calls?|call-?outs?)|call(?:ing)?\s+(?:out\s+)?(?:the\s+)?(?:turns?|corners?))\b"
+TURNS_OFF = re.compile(r"\b(stop|no more|turn off|switch off|disable|mute|cancel|quit|don'?t|do not)\b.{0,20}?" + _TURNS, re.I)
+TURNS_ON = re.compile(r"\b(start|resume|turn on|switch on|enable|bring back|keep)\b.{0,20}?" + _TURNS
+                      + r"|^\W*(please\W+)?call(\s+out)?\s+(the\s+)?(turns?|corners?)\b", re.I)
+
+
 def parse_command(text: str) -> Optional[str]:
     """"stop coaching" / "start coaching" and the like, recognised here so it works at once and without Claude. The
-    first of the two words in the sentence wins ("stop coaching, start the race" is off)."""
+    first of the two words in the sentence wins ("stop coaching, start the race" is off). "Stop calling the turns" /
+    "call out the turn numbers" switch the turn-number calls (turns_off / turns_on)."""
+    if TURNS_OFF.search(text):
+        return "turns_off"
+    if TURNS_ON.search(text):
+        return "turns_on"
     off, on = OFF.search(text), ON.search(text)
     if off and on:
         return "coaching_off" if off.start() < on.start() else "coaching_on"
@@ -434,7 +445,8 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
         return Answer(hello, question=question)
     cmd = parse_command(question)
     if cmd:
-        say = "Corner coaching off." if cmd == "coaching_off" else "Corner coaching on."
+        say = {"coaching_off": "Corner coaching off.", "coaching_on": "Corner coaching on.",
+               "turns_off": "Copy, no more turn numbers.", "turns_on": "Copy, I'll call the turn numbers."}[cmd]
         return Answer(say, question=question, command=cmd)
     from .setuplab import wants_setup
     if wants_setup(question) and hasattr(svc, "setup_now"):

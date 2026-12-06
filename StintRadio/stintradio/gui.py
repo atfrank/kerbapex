@@ -45,6 +45,7 @@ FIELDS = [
     ("live", "coach_laps", "Full coaching laps", "number", None),
     ("live", "briefing", "Briefing before a session", "check", None),
     ("live", "corner_guide", "Corner-guide laps", "number", None),
+    ("live", "turn_calls", "Call turn numbers", "check", None),
     ("live", "reference", "Race reference", "choice", ["leader", "best"]),
     ("live", "radio_effect", "Team-radio sound", "check", None),
     ("live", "natural_pacing", "Natural voice pacing", "check", None),
