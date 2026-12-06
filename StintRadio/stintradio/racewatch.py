@@ -13,6 +13,7 @@ from typing import Optional
 from driverdirector.phrasing import w as words
 
 from .engineer import Msg
+from .tyrewindow import TyreWindow
 
 UNLIMITED = 1_000_000          # mMaxLaps is LONG_MAX when the race is timed
 LAP_FLAGS = {10: "ten", 5: "five", 3: "three", 2: "two"}
@@ -78,6 +79,7 @@ class RaceWatch:
     _gaps: dict = field(default_factory=dict)      # car id -> [(time, gap behind us in metres)] over TRAFFIC_WINDOW
     _traffic_said: dict = field(default_factory=dict)
     _my_d: Optional[tuple] = None                  # (time, our lap distance) at the last snapshot
+    tyre_window: TyreWindow = field(default_factory=TyreWindow)   # "tyres up to temperature" after the out-lap
 
     def update(self, s: dict) -> list[Msg]:
         out: list[Msg] = []
@@ -85,6 +87,10 @@ class RaceWatch:
         self._flags(s, me, out)
         self._weather(s, out)
         self._tyres(s, me, out)
+        try:
+            out += self.tyre_window.update(s)
+        except Exception:                          # the tyre window must never stop the race calls
+            pass
         self._traffic(s, me, out)
         if race:
             self._progress(s, me, out)

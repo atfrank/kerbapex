@@ -158,6 +158,12 @@ def facts(svc) -> str:
         cond = ""
     if cond:
         lines.append(cond)
+    try:
+        tw = w.tyre_window.status() if w is not None and getattr(w, "tyre_window", None) is not None else ""
+    except (TypeError, ValueError, KeyError, AttributeError, IndexError):    # never let it stop an answer
+        tw = ""
+    if tw and isinstance(tw, str):
+        lines.append(tw)
     sf = getattr(svc, "start_fuel", None)
     if sf is not None:
         try:
