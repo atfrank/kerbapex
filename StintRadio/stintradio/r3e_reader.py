@@ -268,7 +268,25 @@ class R3EReader:
                 "pit_window": tuple(struct.unpack_from("<3i", b, 836)),          # status, start, end (the game's own units)
                 "pit_min_s": struct.unpack_from("<f", b, 924)[0], "last_stop_s": struct.unpack_from("<f", b, 908)[0],
                 "game_fuel_per_lap": f("fuel_lap"),
-                "pit_menu": tuple(struct.unpack_from("<12i", b, 856))}   # pit_menu_state_0..11 (r3e_fields): -1 n/a, 0 off, 1 ticked
+                "pit_menu": tuple(struct.unpack_from("<12i", b, 856)),   # pit_menu_state_0..11 (r3e_fields): -1 n/a, 0 off, 1 ticked
+                **self._tyre_window(b)}
+
+    @staticmethod
+    def _tyre_window(b: bytes) -> dict:
+        """Each tyre's tread temperature (the average of inner, middle and outer) and the game's own working window
+        (cold, hot), from r3e_fields' tire_temp_<i>_current_temp_0..2, _cold_temp and _hot_temp (24 bytes a tyre from
+        1744). {} when the game gives no window (a car without tyre data reads 0 or -1)."""
+        try:
+            tread, band = [], []
+            for k in range(4):
+                inner, mid, outer, _opt, cold, hot = struct.unpack_from("<6f", b, O["tyre_temp"] + 24 * k)
+                tread.append(round((inner + mid + outer) / 3, 1))
+                band.append((round(cold, 1), round(hot, 1)))
+        except struct.error:
+            return {}
+        if not all(0 < c < h for c, h in band):
+            return {}
+        return {"tyre_tread_c": tread, "tyre_band_c": band}
 
 
 def available() -> bool:
