@@ -324,10 +324,86 @@ def cmd_raceroom(args: list[str]) -> int:
     return 2
 
 
+MADDEN_OUT = Path(r"D:\Videos\Madden")
+
+
+def cmd_madden(args: list[str]) -> int:
+    """Madden mode (see madden.py): condensed games from Game Bar recordings, uploaded as YouTube drafts."""
+    import json
+    from . import madden, youtube
+    s = Settings.load()
+    cmd = args[0] if args else "list"
+
+    def opt(name, default=""):
+        return args[args.index(name) + 1] if name in args else default
+
+    def find(name: str) -> Path:
+        p = Path(name)
+        if p.is_file():
+            return p
+        caps = sorted(Path(r"D:\Videos\Captures").glob("Madden*.mp4"))
+        hits = [c for c in caps if name.lower() in c.name.lower()]
+        if len(hits) != 1:
+            raise SystemExit(f"no single recording matches {name!r}: {[c.name for c in hits] or 'none'}")
+        return hits[0]
+    if cmd == "list":
+        for c in sorted(Path(r"D:\Videos\Captures").glob("Madden*.mp4")):
+            done = len(list(MADDEN_OUT.glob(f"{c.stem} game *.mp4")))
+            print(f"{c.name:50} {madden.compose.probe_duration(str(c)) / 60:5.1f} min  {f'{done} made' if done else ''}")
+        return 0
+    if cmd in ("games", "make", "upload"):
+        # games NAME | make NAME [--matchups "Packers at 49ers;Packers at Seahawks"] [--only 2] [--upload] [--privacy P]
+        src = find(args[1])
+        names = [x.strip() for x in opt("--matchups").split(";")] if "--matchups" in args else []
+        only = {int(x) for x in opt("--only").split(",")} if "--only" in args else None
+        privacy = opt("--privacy", "private")
+        last = [0.0]
+
+        def prog(what):
+            def cb(f):
+                if time.time() - last[0] > 20:
+                    last[0] = time.time()
+                    print(f"{what} {f:.0%}", flush=True)
+            return cb
+        segs = madden.segments(madden.analyse(str(src), prog("reading the game")))
+        spans = madden.games(str(src))
+        parts = madden.split(segs, spans)
+        length = madden.compose.probe_duration(str(src))
+        for n, ((a, b), p) in enumerate(zip(spans, parts), 1):
+            name = names[n - 1] if n <= len(names) else ""
+            print(f"game {n}: {a / 60:.1f}-{min(b, length) / 60:.1f} min of the recording, {len(p)} stretches, "
+                  f"{sum(y - x for x, y in p) / 60:.1f} min kept  {name}", flush=True)
+        if cmd == "games":
+            return 0
+        up = "--upload" in args or cmd == "upload"
+        if up:
+            _rr_youtube_ready(s)
+        for n, p in enumerate(parts, 1):
+            if (only and n not in only) or not p:
+                continue
+            name = names[n - 1] if n <= len(names) else ""
+            out = MADDEN_OUT / f"{src.stem} game {n}.mp4"
+            if cmd == "make" or not out.is_file():
+                madden.render(str(src), p, str(out), madden.title_lines(str(src), name), prog(f"rendering game {n}"))
+                print("video:", out, flush=True)
+            if up:
+                d = madden.draft(str(src), p, s.youtube, name)
+                cfg = s.youtube.model_copy(update={"synthetic_media_flag": False})    # nothing in it is AI-made
+                res = youtube.upload(cfg, str(out), d["title"], d["description"], privacy=privacy, tags=d["tags"],
+                                     progress=lambda done, total: prog("uploaded")(done / max(total, 1)))
+                print(json.dumps({"title": d["title"], **res}, indent=2), flush=True)
+        return 0
+    print('madden: list | games NAME | make NAME [--matchups "Packers at 49ers;Packers at Seahawks"] [--only 1,2] '
+          '[--upload] [--privacy private] | upload NAME [same options]')
+    return 2
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] == "raceroom":                # its own options (--minutes ...) are not the server's
         return cmd_raceroom(argv[1:])
+    if argv and argv[0] == "madden":
+        return cmd_madden(argv[1:])
     ap = argparse.ArgumentParser(prog="driverdirector")
     ap.add_argument("command", nargs="?", default="serve", choices=["serve", "doctor", "raceroom"])
     ap.add_argument("rest", nargs="*", help="raceroom: list | scene | make NAME [--no-load] [--minutes M] | draft VIDEO NAME")
