@@ -248,6 +248,9 @@ class RaceRoomSettings(BaseModel):
     # Live race commentary written from the telemetry of the first pass (Claude) and voiced after the game is closed.
     commentary: bool = True
     commentary_engine: str = "chatterbox"         # the voice engine for these videos (the user asked for Chatterbox)
+    # The voice family for these videos: calm, excited and overexcited clips of the same speaker, picked to match each moment.
+    # (commentary.voice names one clip, "british-female-normal", so every line was read in the calm tone.) "" = commentary.voice
+    commentary_voice: str = "british-female"
     # {day} is the race day of the week (1 to 7) counted from `week_start`; {week} counts the weeks since then.
     title_template: str = "{driver} | {track} {session} | Race Day {day} | RaceRoom Racing Experience"
     week_start: str = "2026-11-16"     # a day the weekly tracks changed (race day 1); every 7th day after is day 1 again

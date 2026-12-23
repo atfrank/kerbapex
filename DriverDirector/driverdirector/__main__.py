@@ -169,10 +169,15 @@ def _rr_make(s, info, args: list[str], keep: tuple = ()) -> str:
             from . import raceroom_commentary as rc
             start, _, length = rr.align(rec, inset) if inset else (rec.offset, 0.0, rec.duration)
             day, _, when = rr.race_day(info, cfg)
-            scenes = rc.build_scenes(rec.log, cfg.driver, start, length, track=info.track, car=info.car,
-                                     field=info.players, day_text=f"Race day {day} of this week's tracks." if day else "",
-                                     earlier=rr.earlier_races(info, cfg), day=day,
-                                     final_place=info.finish if info.session.lower() == "race" else 0)
+            about = dict(driver=cfg.driver, video_start=start, video_len=length, track=info.track, car=info.car,
+                         field=info.players, day_text=f"Race day {day} of this week's tracks." if day else "",
+                         earlier=rr.earlier_races(info, cfg), day=day,
+                         final_place=info.finish if info.session.lower() == "race" else 0)
+            try:
+                rc.save_log(rec.log, _commentary_dir(video), **about)
+            except (OSError, TypeError, ValueError) as e:      # only a keepsake: never in the way of the video
+                print(f"telemetry not kept: {e}", flush=True)
+            scenes = rc.build_scenes(rec.log, **about)
     finally:
         if srv:
             srv.stop()
@@ -190,7 +195,7 @@ def _rr_make(s, info, args: list[str], keep: tuple = ()) -> str:
         rc.save_scenes(video, scenes, work)
         try:
             if rc.add_commentary(video, scenes, s.commentary, cfg.commentary_engine, work,
-                                 say=lambda m: print(m, flush=True)):
+                                 say=lambda m: print(m, flush=True), voice=cfg.commentary_voice):
                 VOICED.add(video)
                 print("commentary: done", flush=True)
         except Exception as e:                        # never lose a finished video to the commentary
@@ -310,7 +315,7 @@ def cmd_raceroom(args: list[str]) -> int:
         video, scenes = rc.load_scenes(work)
         lines = json.loads((work / "lines.json").read_text(encoding="utf-8"))
         rc.add_commentary(video, scenes, s.commentary, s.raceroom.commentary_engine, work,
-                          say=lambda m: print(m, flush=True), lines=lines)
+                          say=lambda m: print(m, flush=True), lines=lines, voice=s.raceroom.commentary_voice)
         print("commentary: done", flush=True)
         return 0
     if cmd == "draft":

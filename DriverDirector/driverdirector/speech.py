@@ -56,6 +56,15 @@ def _decimal(whole: str, frac: str) -> str:
     return f"{int_to_words(int(whole))} point {_digits(frac)}"
 
 
+def say_name(name: str) -> str:
+    """A player's name as it should be spoken: "MAX ONE" -> "Max One" (capitals get spelled out), "Timinat0r" -> "Timinator"."""
+    n = re.sub(r"(?<=[^\W\d_])0(?=[^\W\d_])", "o", " ".join(name.split()))
+    letters = [c for c in n if c.isalpha()]
+    if len(letters) > 3 and (n.isupper() or n.islower()):
+        n = " ".join("-".join(x[:1].upper() + x[1:].lower() for x in p.split("-")) for p in n.split())
+    return n
+
+
 def speakable(text: str) -> str:
     t = text
     # lap times first: 1:41.366 / 2:05

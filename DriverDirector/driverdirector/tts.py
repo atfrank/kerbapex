@@ -96,6 +96,14 @@ def _voice_path(cfg: CommentarySettings, rt: dict, excite: int) -> Optional[str]
     return None
 
 
+def _delivery(l: Line, exaggeration: float, cfg_weight: float) -> dict:
+    """How one line is acted. No two lines in a row are read exactly alike: the emotion drifts a little from line to line, and a
+    lively line gets a lower cfg weight, which keeps its pacing natural (more emotion alone makes the model rush)."""
+    drift = (0.0, 0.08, -0.06, 0.04, -0.09, 0.06, -0.03)[l.id % 7]
+    return {"exaggeration": round(max(0.25, exaggeration + drift), 2),
+            "cfg_weight": round(max(0.2, cfg_weight - 0.08 * l.excite), 2)}
+
+
 def synth_chatterbox(lines: list[Line], cfg: CommentarySettings, workdir: Path,
                      progress: Callable[[int, int], None] | None = None) -> dict[int, Path]:
     rt = find_runtime(cfg)
@@ -113,7 +121,7 @@ def synth_chatterbox(lines: list[Line], cfg: CommentarySettings, workdir: Path,
     job = {"device": cfg.device, "threads": os.cpu_count() or 8, "cfg_weight": cfg.cfg_weight,
            "temperature": cfg.temperature,
            "lines": [{"text": l.text, "out": str(out[l.id]), "voice": _voice_path(cfg, rt, l.excite),
-                      "exaggeration": exag[l.excite]} for l in order]}
+                      **_delivery(l, exag[l.excite], cfg.cfg_weight)} for l in order]}
     jp = workdir / "job.json"
     jp.write_text(json.dumps(job), encoding="utf-8")
     env = dict(os.environ, HF_HOME=str(rt["hf_home"]), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
