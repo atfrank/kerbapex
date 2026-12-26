@@ -131,6 +131,8 @@ class LiveService:
         self.setup_lab = SetupLab()                # practice/qualifying data for a new setup file (setuplab.py)
         self._setup_busy = False
         self.last_setup: dict = {}
+        from .setupchange import SetupLog
+        self.setup_log = SetupLog()                # changes the driver reports on the radio, compared after three clean laps
         self.pit_plan = None                       # the next stop's plan, changed by radio (pitmenu.py)
         self.pit_writer = None                     # sets the game's pit menu (LMU, live.pit_menu_write); None: the driver sets it
         if getattr(self.cfg, "pit_menu_write", False) and getattr(self.cfg, "game", "") != "replay":
@@ -364,6 +366,7 @@ class LiveService:
             self.judged.clear()
             self.combo, self.coach, self.ref_info, self.sample = None, None, {}, None
             self.builder = LP.LapBuilder()
+            self.setup_log.new_car()
 
     FOLLOW_S = 5.0              # not driving: how often to look whether another game is the one running
 
@@ -578,6 +581,28 @@ class LiveService:
             lab.handled = True
             self.make_setup(lab.summary(), lab.track, lab.car, lab.kind)
 
+    def heard_setup_change(self, text: str) -> str:
+        """"I changed my wing to six" on the radio: logged, and the answer; "" when it is about something else."""
+        from .setupchange import COCKPIT
+        changes, reply = self.setup_log.heard(text)
+        exp = self.experiment
+        if exp is not None and any(COCKPIT.get(c.kind) == exp.name for c in changes):
+            self.experiment = None                 # the game showed this change too: one report is enough
+        return reply
+
+    def _setup_log_step(self, snap) -> None:
+        """Once a second: tyres, wear and fuel for the reported setup changes, and the report when its laps are done."""
+        s, c = self.sample, self.coach
+        if not snap or s is None or self.replaying:
+            return
+        try:
+            from .engineer import Msg
+            corners = [(k.n, k.apex) for k in c.corners] if c else []
+            for i, text in enumerate(self.setup_log.tick(s.lap, snap, self.worn_pct(snap), corners, c.ref if c else None)):
+                self._radio(Msg(text, priority=1 if i == 0 else 2, expires=180.0, kind="setup"))
+        except Exception as e:                           # must never stop the race calls
+            self.error = f"setup log: {type(e).__name__}: {str(e)[:120]}"
+
     def setup_now(self) -> str:
         """Asked on the radio: a setup from the run so far."""
         lab = self.setup_lab
@@ -698,6 +723,7 @@ class LiveService:
                                 me = snap["me"]
                                 self.battle.update(snap["t"], (me["laps"], me["dist"]), (a["laps"], a["dist"]), a["name"],
                                                    self.sample.track_len)
+                        self._setup_log_step(snap)
                         for m in (self.watch.update(snap) if snap else []) + self.jobs.due(snap, self.watch, self.gaps, getattr(self, "weather", None)):
                             self._radio(m)
                         if snap and self.sample is not None and not self.replaying:
@@ -772,6 +798,8 @@ class LiveService:
             self.status = "driving"
             combo = (LP.key(s.track), LP.key(s.car))
             if combo != self.combo:
+                if self.combo is not None:
+                    self.setup_log.new_car()
                 self.combo = combo
                 self._check_in = s.t
                 self.builder = LP.LapBuilder()
@@ -797,6 +825,11 @@ class LiveService:
                         and (not ref_time or self.fastest_lap < ref_time)):
                     ref_time, ref_src = self.fastest_lap, "fastest"       # the race's quickest lap so far, when it beats the reference
                 self.lap_log.append((prev_lap, done.time))
+                if not self.replaying:
+                    try:
+                        self.setup_log.lap_done(prev_lap, done, self.coach.ref if self.coach else None)
+                    except Exception as e:               # must never stop the coaching
+                        self.error = f"setup log: {type(e).__name__}: {str(e)[:120]}"
                 self.recent_laps[prev_lap] = done
                 for k in sorted(self.recent_laps)[:-6]:
                     del self.recent_laps[k]
@@ -952,6 +985,7 @@ class LiveService:
         self.builder = LP.LapBuilder()
         self.rolling.clear()
         self._lap_pit = False
+        self.setup_log.new_session()
         self.pit_plan = None                                # the driver's pit plan was for the last session
         if self.engineer is not None:
             self.engineer = Engineer(seed=random.randrange(1 << 30), driver=self._driver_name(), settle=int(getattr(self.cfg, "coach_laps", 5)), plan_mode=bool(getattr(self.cfg, "lap_plan", True)))
@@ -1248,6 +1282,8 @@ class LiveService:
             out["focus"] = self.focus_list()
             if self.experiment is not None:
                 out["experiment"] = f"Testing {self.experiment.label}: judging the next two clean laps"
+            elif self.setup_log.view() and (self.setup_log.pending is not None or not self.last_experiment):
+                out["experiment"] = self.setup_log.view()
             elif self.last_experiment:
                 out["experiment"] = self.last_experiment
             if self.sectors_view():

@@ -56,6 +56,12 @@ The first laps on a new car and track have no reference. Drive a few clean laps;
 - In races: your position and gaps, drivers around you by name, battle calls ("Maria is taking two tenths from you in the chicane").
 - Braking countdowns for the corner you are working on (`live.countdown`: focus, all or off).
 
+**Setup changes.** Tell the engineer what you changed: "I changed my rear wing to six", "I went up two clicks on the wing", "I set the
+wing to seven and the front anti-roll bar to three". He logs it, and after three clean laps compares lap time, sectors, speed on the
+straights, minimum corner speeds and the tyres with your clean laps before it (or your reference lap). A wing or a spring counts from
+your last pit visit, brake bias and ABS from the lap you say it on. Tell him another change before the report and they are judged
+together. He only knows what you tell him: the game does not show him the wing.
+
 ## 2b. Before a session, and in the pits
 
 - **Briefing.** When a new session starts (practice, qualifying, a race, the next race of the weekend, or the same one restarted)
