@@ -246,6 +246,10 @@ class Panel(tk.Tk):
                selectbackground=[("readonly", "#1a2030")], selectforeground=[("readonly", TEXT)], background=[("active", "#2a3350")])
         st.configure("TEntry", fieldbackground="#1a2030", foreground=TEXT, insertcolor=TEXT)
         st.configure("TSpinbox", fieldbackground="#1a2030", foreground=TEXT, arrowcolor=TEXT)
+        st.configure("Treeview", background="#0d111a", fieldbackground="#0d111a", foreground=TEXT, rowheight=26, borderwidth=0)
+        st.map("Treeview", background=[("selected", ACCENT)], foreground=[("selected", "#fff")])
+        st.configure("Treeview.Heading", background="#1d2433", foreground=TEXT, relief="flat", padding=(8, 5), font=("Segoe UI", 10, "bold"))
+        st.map("Treeview.Heading", background=[("active", "#2a3350")])
         self.option_add("*TCombobox*Listbox.background", "#1a2030")
         self.option_add("*TCombobox*Listbox.foreground", TEXT)
 

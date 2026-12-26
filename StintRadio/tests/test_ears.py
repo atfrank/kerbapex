@@ -154,3 +154,52 @@ def test_engineer_checks_in_once_and_asks_for_a_lap_without_a_reference():
     for t in (11.0, 13.5, 14.0):
         svc._check_in_step(SimpleNamespace(t=t))
     assert len(said) == 1 and said[0].startswith("I'm with you, Alex. No lap")
+
+
+# ---- learning how the name is misheard ------------------------------------------------------------------------------------
+
+def test_the_misheard_name_is_what_is_left_of_the_question():
+    assert ears.named("Hey, Bono, do I have damage?", "Bono") == "do I have damage?" and ears.named("Hi Bonno.", "Bono") == ""
+    assert ears.named("Hey, Marlon, do I have damage?", "Bono") is None and ears.named("Do I have damage?", "Bono") is None
+    assert ears.misheard("a bottle do i have to image", "do I have damage?") == "a bottle"
+    assert ears.misheard("Haber No", "") == "haber no"
+    assert ears.misheard("what is the weather like today", "do I have damage?") is None
+
+
+def test_a_spelling_is_learned_used_and_dropped_when_wrong(tmp_path):
+    import re
+    f = tmp_path / "learned.json"
+    know = ears.Learned(f, "Bono")
+    assert know.pattern() == ears.NEVER
+    assert know.add("hey bottle") and re.match(know.pattern(), "Hey bottle how much fuel", re.I)
+    assert not re.match(know.pattern(), "hey bottles", re.I)
+    assert not know.add("it was good") and know.add("it was good")                    # nothing like the name: only after twice
+    know = ears.Learned(f, "Bono")                                                    # kept
+    assert set(know.phrases()) == {"hey bottle", "it was good"} and ears.Learned(f, "Alex").phrases() == []
+    assert not know.wrong("hey bottle of water") and know.wrong("hey bottle of water")
+    assert know.phrases() == ["it was good"] and not know.add("hey bottle")
+
+
+def test_learns_from_a_button_question_and_starts_again(tmp_path):
+    e, _ = _ears()
+    e.learned, killed = ears.Learned(tmp_path / "l.json", "Bono"), []
+    e.proc = SimpleNamespace(poll=lambda: None, kill=lambda: killed.append(1))
+    e.handle("talk 1.9 s|hey bottle do i have damaged")
+    now = time.monotonic()
+    assert e.learn("Do I have damage?", now, wait=0) is None and not killed           # the name was not said
+    assert e.learn("Hey, Bono, do I have damage?", now, wait=0) == "hey bottle" and killed and e.again
+    assert "hey\\W+bottle" in " ".join(e.command())
+
+
+def test_a_learned_spelling_is_checked_by_the_transcription(tmp_path):
+    from stintradio.service import LiveService
+    svc, asked = LiveService(""), []
+    know = ears.Learned(tmp_path / "l.json", "Bono")
+    know.add("hey bottle")
+    svc.cfg = SimpleNamespace(engineer_name="Bono")
+    svc.ears = SimpleNamespace(learned=know, renew=lambda: asked.append("renew"))
+    svc._asked = lambda path, wake, check: asked.append(check(path))
+    svc._maybe("Hey Bono, how much fuel?", "hey bottle how much fuel")
+    svc._maybe("Hey, bottle it up.", "hey bottle it up")
+    svc._maybe("Hey, bottle it up.", "hey bottle it up")
+    assert asked == [True, False, "renew", False] and know.phrases() == []

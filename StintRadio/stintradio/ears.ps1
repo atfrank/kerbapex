@@ -2,9 +2,10 @@
 # Everything heard is matched in memory and forgotten, except the question that follows the name: that is written to a WAV.
 # Says on stdout, one per line: "@@ready", "@@wake" (the name alone), "@@ask <wav>" (the name and a question),
 # "@@said <wav>" (the question after the name alone), "@@near <how sure>" (perhaps the name, not sure
-# enough), "@@talk <seconds>" (other talk, never its words), "@@error <why>".
+# enough), "@@maybe <wav>|<words>" (a question after a learned spelling of the name: checked before it is answered), "@@talk <seconds> s|<words>"
+# (other talk; ears.py keeps the words in memory for a few seconds to learn how the name is misheard, and never writes them down), "@@error <why>".
 param([string]$ffmpeg, [string]$source, [string]$names, [string]$outdir, [double]$confidence = 0.55, [double]$armed = 8, [int]$parent = 0,
-      [string]$filter = 'anull', [string]$like = '(?!)', [switch]$trace)      # -trace: also say every word heard (for tests on recordings)
+      [string]$filter = 'anull', [string]$like = '(?!)', [string]$learned = '(?!)', [switch]$trace)      # -trace: also say every word heard (for tests on recordings)
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 try {
@@ -47,6 +48,7 @@ public static class Ears {
     static double confidence, armedFor;
     static string dir;
     static System.Text.RegularExpressions.Regex like;  // how dictation tends to write the greeting and the name
+    static System.Text.RegularExpressions.Regex learned;  // how it wrote them for this driver
     static bool trace;
     static int n;
 
@@ -57,7 +59,7 @@ public static class Ears {
         Directory.CreateDirectory(dir);              // the reader removes it with the clip
         string p = Path.Combine(dir, "ask" + (++n) + ".wav");
         using (FileStream f = File.Create(p)) r.Audio.WriteToWaveStream(f);
-        Say(kind + " " + p);
+        Say(kind + " " + p + (kind == "maybe" ? "|" + r.Text : ""));
     }
 
     static void Heard(RecognitionResult r, bool rejected) {
@@ -69,6 +71,10 @@ public static class Ears {
         if (g == "other" || g == "") {                     // written down as plain talk: is it the name after all?
             System.Text.RegularExpressions.Match m = like.Match(r.Text);
             if (m.Success) { g = r.Text.Length - m.Length > 3 ? "ask" : "wake"; sure = Math.Max(sure, confidence); }
+            else if ((m = learned.Match(r.Text)).Success) {
+                if (r.Text.Length - m.Length > 3) { Ask(r, "maybe"); return; }
+                g = "wake"; sure = Math.Max(sure, confidence);
+            }
         }
         if ((g == "ask" || g == "wake") && sure >= confidence) {
             if (g == "ask") { Ask(r, "ask"); return; }
@@ -77,13 +83,14 @@ public static class Ears {
         } else if (!q && (g == "ask" || g == "wake")) {
             Say("near " + r.Confidence.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
         } else if (!q) {                                   // other talk: only that there was some, to see that the microphone works
-            Say("talk " + r.Audio.Duration.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s");
+            Say("talk " + r.Audio.Duration.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s|" + r.Text);
         } else if (q && r.Audio.Duration.TotalSeconds >= 0.5) Ask(r, "said");       // a cough is not a question
     }
 
-    public static void Run(string ffmpeg, string source, string names, string outdir, double conf, double armed, int parent, string filter, string pattern, bool tr) {
+    public static void Run(string ffmpeg, string source, string names, string outdir, double conf, double armed, int parent, string filter, string pattern, string learnedPattern, bool tr) {
         confidence = conf; armedFor = armed; dir = outdir; trace = tr;
         like = new System.Text.RegularExpressions.Regex(pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        learned = new System.Text.RegularExpressions.Regex(learnedPattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
         ProcessStartInfo i = new ProcessStartInfo(ffmpeg, "-nostdin -loglevel error " + source + " -af " + filter + " -ac 1 -ar 16000 -f s16le -");
         i.UseShellExecute = false; i.RedirectStandardOutput = true; i.CreateNoWindow = true;
         Process mic = Process.Start(i);
@@ -121,6 +128,6 @@ public static class Ears {
     }
 }
 '@
-[Ears]::Run($ffmpeg, $source, $names, $outdir, $confidence, $armed, $parent, $filter, $like, [bool]$trace)
+[Ears]::Run($ffmpeg, $source, $names, $outdir, $confidence, $armed, $parent, $filter, $like, $learned, [bool]$trace)
 } catch { [Console]::Out.WriteLine('@@error ' + ($_.Exception.Message -replace '\s+', ' ')) }
 [Environment]::Exit(0)

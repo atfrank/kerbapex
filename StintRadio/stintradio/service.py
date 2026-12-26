@@ -422,7 +422,8 @@ class LiveService:
             from driverdirector.compose import ffmpeg_bin
             rec = ptt.Recorder(ffmpeg_bin(), c.ptt_mic)
             self.ears = ears.Ears(rec.ff, rec.device, c.engineer_name, self._woken, self._heard,
-                                  c.listen_confidence, busy=lambda: self.ptt is not None and self.ptt.recording)
+                                  c.listen_confidence, busy=lambda: self.ptt is not None and self.ptt.recording, on_maybe=self._maybe,
+                                  learned=ears.Learned(data_dir() / "ears_learned.json", c.engineer_name))
             self.ears.start()
             self.radio.submit(self._go_ahead(), lambda p: None)      # made now, so it is said at once later
         except Exception as e:
@@ -485,7 +486,29 @@ class LiveService:
         self._interrupt()
         self._asked(path, named)
 
-    def _asked(self, path, wake: bool = False) -> None:
+    def _maybe(self, path, heard: str) -> None:
+        """A question after a learned spelling of the name: answered only if the transcription has the name too."""
+        from .ears import named
+        ears, name = self.ears, self.cfg.engineer_name
+
+        def check(text: str) -> bool:
+            ok = named(text, name) is not None
+            if not ok and ears is not None and ears.learned.wrong(heard):
+                ears.renew()
+            return ok
+        self._asked(path, True, check)
+
+    def _learn_name(self, question: str, asked: float) -> None:
+        ears = self.ears
+        if ears is not None and question:
+            def work():
+                from .voice import play_log
+                p = ears.learn(question, asked)
+                if p:
+                    play_log(f'the name was heard as "{p}"')
+            threading.Thread(target=work, daemon=True).start()
+
+    def _asked(self, path, wake: bool = False, check=None) -> None:
         """A recorded question: transcribe it, have Claude answer from the live facts, say the answer. `wake`: it starts with
         the engineer's name."""
         from . import ask, ask_tools
@@ -504,7 +527,7 @@ class LiveService:
             use_tools = bool(getattr(self.cfg, "ask_tools", False)) and self.recorder is not None
             client = (ask_tools.ClaudeMcpClient(exe) if use_tools else commentary.ClaudeCliClient(exe, timeout=40.0))
             ans = ask.handle(path, self, tts.cloud_key("elevenlabs"), client, getattr(self.cfg, "ptt_language", ""),
-                             native_tools=use_tools, wake=wake, on_slow=slow)
+                             native_tools=use_tools, wake=wake, on_slow=slow, check=check)
             now = time.monotonic()                          # how long it took, never the words
             play_log(f"question ({'name' if wake else 'button or follow-up'}): understood {(words_at or [now])[0] - began:.1f} s, "
                      f"answered {now - began:.1f} s")
@@ -517,6 +540,8 @@ class LiveService:
             return
         if ans is None:
             return
+        if not wake:
+            self._learn_name(ans.question, began)
         if ans.command == "setup":
             self._radio(Msg(self.setup_now(), priority=0, expires=30.0, kind="answer"), gated=False)
             return

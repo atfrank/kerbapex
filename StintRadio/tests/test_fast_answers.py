@@ -106,3 +106,10 @@ def test_recorder_notices_the_end(tmp_path):
     r.proc = NS(stdout=io.BytesIO(frame(3) * 20 + frame(3000) * 40 + frame(3) * 40))
     r._follow(r.proc)
     assert r.finished
+
+
+def test_only_a_greeting_is_answered_as_one():
+    for q in ("Hi Bono.", "Hey, Bono, can you hear me?", "Hello!", "Radio check, please.", "Bono, are you there?", "Good morning, Bono."):
+        assert ask.greeting_reply(q), q
+    for q in ("Hey, Bono, do I have damage?", "Hey Bono, box this lap?", "Hi, who is ahead?", "Hey Bono, any rain coming?", "Morning rain?  Is it coming?"):
+        assert ask.greeting_reply(q) is None, q
