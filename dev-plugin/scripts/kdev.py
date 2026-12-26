@@ -21,6 +21,7 @@ cache and recordings are never touched, nothing is pushed, and nothing is merged
 from __future__ import annotations
 
 import argparse
+import contextlib
 import glob
 import json
 import os
@@ -181,8 +182,27 @@ def round_dir(rid: str) -> Path:
     return ROUNDS / rid
 
 
-def round_start(name: str = "", base: str = "HEAD") -> str:
-    rid = time.strftime("%Y%m%d-%H%M%S") + (("-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")) if name else "")
+def say(text: str) -> None:
+    """Print, also when whoever started this has gone (StintRadio was restarted during the round): the round still finishes."""
+    with contextlib.suppress(OSError, ValueError):
+        print(text, flush=True)
+
+
+@contextlib.contextmanager
+def working(rid: str):
+    """Holds <rounds>/<id>.running open while a round is worked on: Windows refuses to delete an open file, so a StintRadio that
+    was restarted can tell a round that is still going from one that died."""
+    p = ROUNDS / f"{rid}.running"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(str(os.getpid()))
+        f.flush()
+        yield
+    p.unlink(missing_ok=True)
+
+
+def round_start(name: str = "", base: str = "HEAD", rid: str = "") -> str:
+    rid = rid or time.strftime("%Y%m%d-%H%M%S") + (("-" + re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")) if name else "")
     ROUNDS.mkdir(parents=True, exist_ok=True)
     rc, out = git("worktree", "add", str(round_dir(rid)), "-b", f"improve/{rid}", base)
     if rc:
@@ -323,7 +343,7 @@ def round_update(rid: str, apps, base: str = "") -> Path:
         if not why:
             said = headless(claude, tree, UPDATE_PROMPT.format(rid=rid, files="\n".join("- " + f for f in files)),
                             ["Read", "Edit", "Glob", "Grep", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)"], 1200)
-            print(said.strip()[-1500:])
+            say(said.strip()[-1500:])
             left = [f for f in files if not (tree / f).is_file()
                     or re.search(r"^(<{7} |>{7} )", (tree / f).read_text(encoding="utf-8", errors="replace"), re.M)]
             if left:
@@ -338,7 +358,7 @@ def round_update(rid: str, apps, base: str = "") -> Path:
     return round_finish(rid, apps)
 
 
-def loop(rounds: int, apps, go: bool, base: str = "HEAD", task: str = "") -> None:
+def loop(rounds: int, apps, go: bool, base: str = "HEAD", task: str = "", first_id: str = "") -> None:
     claude = find_claude()
     print(f"# Self-improvement loop: {rounds} round(s) on {', '.join(apps)}")
     if not go:
@@ -349,16 +369,18 @@ def loop(rounds: int, apps, go: bool, base: str = "HEAD", task: str = "") -> Non
     if not claude:
         raise SystemExit("the Claude CLI was not found")
     for n in range(1, rounds + 1):
-        rid = round_start(f"auto{n}", base)
-        tree = round_dir(rid)
-        print(f"\n## Round {n}: {rid}")
-        out = headless(claude, tree, ROUND_PROMPT.format(
-            apps=", ".join(apps), rid=rid, task=(f"YOUR TASK FOR THIS ROUND (from the user): {task}\n\n" if task else "")),
-            ["Read", "Edit", "Write", "Glob", "Grep", "Bash(python:*)", "Bash(git add:*)", "Bash(git commit:*)",
-             "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)"])
-        print(out.strip()[-3000:])
-        report = round_finish(rid, apps)
-        print(f"report: {report}")
+        rid = first_id if n == 1 and first_id else time.strftime("%Y%m%d-%H%M%S") + f"-auto{n}"
+        with working(rid):
+            round_start(base=base, rid=rid)
+            tree = round_dir(rid)
+            say(f"\n## Round {n}: {rid}")
+            out = headless(claude, tree, ROUND_PROMPT.format(
+                apps=", ".join(apps), rid=rid, task=(f"YOUR TASK FOR THIS ROUND (from the user): {task}\n\n" if task else "")),
+                ["Read", "Edit", "Write", "Glob", "Grep", "Bash(python:*)", "Bash(git add:*)", "Bash(git commit:*)",
+                 "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)"])
+            say(out.strip()[-3000:])
+            report = round_finish(rid, apps)
+            say(f"report: {report}")
 
 
 def main(argv=None) -> int:
@@ -375,6 +397,7 @@ def main(argv=None) -> int:
     lp = sub.add_parser("loop")
     lp.add_argument("--base", default="HEAD", help="start each round from this branch or commit")
     lp.add_argument("--task", default="", help="what the round should do, instead of the top backlog item")
+    lp.add_argument("--id", default="", help="the first round's id, chosen by the caller so that it can find it again")
     lp.add_argument("--rounds", type=int, default=1)
     lp.add_argument("--go", action="store_true")
     lp.add_argument("--app", choices=list(APPS))
@@ -394,7 +417,8 @@ def main(argv=None) -> int:
         if not a.arg:
             raise SystemExit("give the round id")
         if a.action == "update":
-            print(f"report: {round_update(a.arg, apps, '' if a.base == 'HEAD' else a.base)}")
+            with working(a.arg):
+                say(f"report: {round_update(a.arg, apps, '' if a.base == 'HEAD' else a.base)}")
             return 0
         if a.action == "check":
             text, ok = round_check(a.arg, apps)
@@ -402,7 +426,7 @@ def main(argv=None) -> int:
             return 0 if ok else 1
         print(round_finish(a.arg, apps).read_text(encoding="utf-8"))
         return 0
-    loop(a.rounds, apps, a.go, a.base, a.task)
+    loop(a.rounds, apps, a.go, a.base, a.task, a.id)
     return 0
 
 

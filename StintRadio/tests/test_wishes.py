@@ -1,7 +1,11 @@
 """Features asked for on the radio: built in a sandbox round, merged only when every check passes, then a restart."""
 import json
 import subprocess
+import sys
+import time
 from types import SimpleNamespace
+
+import pytest
 
 from stintradio import ask, wishes as W
 
@@ -212,3 +216,86 @@ def test_an_overlap_that_cannot_be_settled_changes_nothing(tmp_path):
     b = {"want": "a feature", "branch": "improve/r1", "started": 0.0, "result": ""}
     assert not w.land(b) and "clashes" in said[-1]
     assert _git(repo, "rev-parse", "HEAD") == head and not _git(repo, "status", "--porcelain").strip()
+
+
+# ---- a restart in the middle of a build -----------------------------------------------------------------------------------
+
+HOLD = """
+import sys, time
+sys.path.insert(0, sys.argv[1])
+import kdev
+with kdev.working("r1"):
+    print("started", flush=True)
+    time.sleep(float(sys.argv[2]))
+    kdev.say("nobody reads this " * 2000)                       # the StintRadio that asked for it has gone
+    (kdev.ROUNDS / "r1").mkdir(exist_ok=True)
+    (kdev.ROUNDS / "r1" / "ROUND_REPORT.md").write_text("Verdict: all checks passed.", encoding="utf-8")
+"""
+
+
+def _other_process(seconds):
+    p = subprocess.Popen([sys.executable, "-c", HOLD, str(W.KDEV.parent), str(seconds)], stdout=subprocess.PIPE, text=True,
+                         creationflags=W.NO_WINDOW)
+    assert p.stdout.readline().strip() == "started"
+    p.stdout.close()                                                                  # like a pipe whose reader ended
+    return p
+
+
+def _interrupted(tmp_path, monkeypatch, repo):
+    """What the last StintRadio left behind: a build in hand and one waiting."""
+    monkeypatch.setenv("KERBAPEX_ROUNDS", str(tmp_path / "rounds"))
+    now = time.time()
+    rows = [{"want": "old", "asked": now - 9e5, "started": 0.0, "result": "waiting"},
+            {"want": "done", "asked": now, "started": now, "result": "live"},
+            {"want": "queued", "asked": now, "started": 0.0, "result": "waiting"},
+            {"want": "a feature", "asked": now, "started": now, "result": "waiting", "round": "r1"}]
+    (tmp_path / "builds.json").write_text(json.dumps(rows), encoding="utf-8")
+    w, said, _ = _wishes(tmp_path, repo)
+    assert w.resume() is None and [q["want"] for q in w.queue] == ["a feature", "queued"]
+    assert w.resume() is None and len(w.queue) == 2                                   # the coach stopped and started: once only
+    return w, said
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="an open file can be deleted elsewhere")
+def test_a_build_that_outlives_the_app_is_waited_for_and_merged(tmp_path, monkeypatch):
+    repo, sleep = _repo(tmp_path), time.sleep
+    w, _ = _interrupted(tmp_path, monkeypatch, repo)
+    p, waits = _other_process(1.0), []
+    monkeypatch.setattr(W.time, "sleep", lambda s: (waits.append(s), sleep(0.1)))
+    b = w._next()
+    assert w.pick_up(b) and waits and b["result"] == "live" and p.wait(10) == 0
+    assert "feature" in (repo / "app.py").read_text(encoding="utf-8")
+    again = dict(b, result="waiting")
+    assert not w.pick_up(again) and again["result"] == "live"                         # merged already: no second restart
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="an open file can be deleted elsewhere")
+def test_a_build_that_died_is_built_again_once(tmp_path, monkeypatch):
+    w, said = _interrupted(tmp_path, monkeypatch, _repo(tmp_path))
+    p = _other_process(60)
+    assert W.still_going("r1")
+    p.kill()
+    p.wait(10)
+    end = time.time() + 10
+    while W.still_going("r1") and time.time() < end:                                  # the venv's launcher ends its python with it
+        time.sleep(0.1)
+    assert not W.still_going("r1")
+    built = []
+    w.build = lambda b: built.append(b["want"]) or False
+    b = w._next()
+    w.pick_up(b)
+    assert built == ["a feature"]
+    w.pick_up(b)
+    assert built == ["a feature"] and "cut off" in said[-1]
+
+
+def test_the_round_is_written_down_before_it_is_built(tmp_path):
+    w, run, said, quits = make(tmp_path, checks_pass=False)
+    seen = []
+    inner = w.run
+    w.run = lambda cmd, cwd, timeout=900: (seen.append(json.loads((tmp_path / "builds.json").read_text(encoding="utf-8")))
+                                           if "loop" in cmd else None, inner(cmd, cwd, timeout))[1]
+    w.request("fuel alarm")
+    w._work()
+    loop = next(c for c in run.calls if "loop" in c)
+    assert seen[0][0]["round"] == loop[loop.index("--id") + 1]
