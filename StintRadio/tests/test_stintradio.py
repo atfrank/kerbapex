@@ -437,16 +437,16 @@ def test_app_routes():
     assert "StintRadio" in c.get("/").text
 
 
-def test_reminder_is_said_every_other_lap_at_most():
+def test_reminder_is_said_every_third_lap_at_most():
     from stintradio.engineer import Engineer
     e = Engineer(seed=1)
     e.focus, e.focus_tip = 5, "brake later"
-    e._laps = 3
+    e._laps = 1
     assert e.approaching(5, "corner five")
     assert e.approaching(5, "corner five") == []
+    for e._laps in (2, 3):
+        assert e.approaching(5, "corner five") == []
     e._laps = 4
-    assert e.approaching(5, "corner five") == []
-    e._laps = 5
     assert e.approaching(5, "corner five")
 
 

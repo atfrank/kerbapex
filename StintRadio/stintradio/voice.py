@@ -331,11 +331,11 @@ class Speaker:
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
-    def _add(self, path: Path, name: str, prio: int, expires: float, gate) -> None:
+    def _add(self, path: Path, name: str, prio: int, expires: float, gate, heard=None) -> None:
         with self.lock:
             self._n += 1
             self.items.append({"path": path, "name": name, "prio": prio, "until": self.now() + expires,
-                               "gate": gate, "n": self._n, "secs": _secs(path) if gate is not None else 0.0})
+                               "gate": gate, "n": self._n, "secs": _secs(path) if gate is not None else 0.0, "heard": heard})
 
     def say(self, clip: str) -> None:
         self._add(self._take(clip), clip, -1, self.stale, None)
@@ -349,8 +349,9 @@ class Speaker:
         self.last_take[clip] = pick
         return pick
 
-    def say_file(self, path: Path, prio: int = 1, expires: float = 20.0, gate=None, name: str = "") -> None:
-        self._add(Path(path), name or Path(path).stem, prio, expires, gate)
+    def say_file(self, path: Path, prio: int = 1, expires: float = 20.0, gate=None, name: str = "", heard=None) -> None:
+        """`heard()` is called once the clip has been played, never when it was dropped."""
+        self._add(Path(path), name or Path(path).stem, prio, expires, gate, heard)
 
     def interrupt(self) -> None:
         """Cut off what is being said and forget everything waiting (the driver is about to speak)."""
@@ -386,6 +387,8 @@ class Speaker:
                     self.ducker.hold()
                 try:
                     self.play(str(item["path"]))
+                    if item["heard"] is not None:
+                        item["heard"]()
                 except Exception as e:
                     play_log(f"play FAILED {item['name']}: {type(e).__name__}")
                 finally:

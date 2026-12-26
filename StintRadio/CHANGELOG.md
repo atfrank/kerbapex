@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Less repetition on the radio** (`recall.py`): a turn number, a tip in the lap plan, a corner debrief or where the car ahead gains is not said again for three laps unless something changed. The same goes for a local yellow in the same sector; another sector, or one that was clear for a whole lap, counts as new. A call counts only once you have heard it. The plan begins in different ways, and there are ten phrases instead of four while he looks something up, each used once before any comes back. "Call out the turn numbers" on the radio names every turn again.
 - **Features built while you race clash less**: when a finished build overlaps with code that changed meanwhile, it is brought up to date in its own folder and checked again before it goes in; when files it needs are being edited, it waits and goes in later instead of being thrown away.
 - **"Hi Bono" learns your voice**: a push-to-talk question that starts with the name shows how the listener misheard it, and that spelling wakes the engineer from then on (`ears_learned.json`: only those words). A question after a learned spelling is answered only if its transcription has the name; one that is wrong twice is dropped.
 - The Studio tab's replay list has the panel's dark colours; it was light text on white.

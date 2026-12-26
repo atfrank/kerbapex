@@ -82,6 +82,8 @@ class LiveService:
         self._guide_from: Optional[int] = None     # the lap the corner guide began on
         self.turn_calls_on: Optional[bool] = None  # "stop calling the turns" on the radio: overrides live.turn_calls until restart
         self._said_turn: set = set()               # (lap the corner is on, corner number) already named
+        from .recall import Recall
+        self.turn_recall = Recall()                # corner number -> the lap its turn call was last heard
         self._race_check = 0.0
         self.said_text: list = []
         self.reader: Optional[LiveReader] = None
@@ -245,6 +247,8 @@ class LiveService:
             key = (lap, c.n)
             if key in self._said_turn or not lo <= ahead / v <= hi:
                 continue
+            if not self.turn_recall.due(c.n, lap, c.apex, tol=50.0):       # heard within a few laps, and still the same corner
+                continue
             focus_call = c.n == eng.focus and bool(eng.focus_tip) and not eng.plan_mode
             if focus_call:
                 if (s.lap, c.n) in self._said_focus and eng._tip_lap.get(c.n) == eng._laps:
@@ -253,7 +257,7 @@ class LiveService:
                 if ahead / v > self.FOCUS_ETA:
                     continue                              # not yet: the focus call may come first
             self._said_turn.add(key)
-            self._radio(eng.turn_call(c.n))
+            self._radio(replace(eng.turn_call(c.n), said=self.turn_recall.later((c.n, lap, c.apex))))
         self._said_turn = {k for k in self._said_turn if s.lap <= k[0] <= s.lap + 1}
 
     def _driver_name(self) -> str:
@@ -311,7 +315,8 @@ class LiveService:
 
         def queue(path):
             if sp.epoch == epoch:               # not if the driver cut the engineer off while it was being made
-                sp.say_file(voice.master(path, drive), prio, exp, self.quiet if gated else None, m.kind)
+                sp.say_file(voice.master(path, drive), prio, exp, self.quiet if gated else None, m.kind,
+                            **({"heard": m.said} if m.said is not None else {}))
         self.radio.submit(m.text, queue, lambda: self.unspoken.append((time.monotonic(), m.text)), **({"mood": up} if up else {}))
 
     # ---- control --------------------------------------------------------------------------------------------------
@@ -431,7 +436,9 @@ class LiveService:
         except Exception as e:
             self.error = f"listening off: {e}"
 
-    CHECKING = ("Copy, checking.", "Let me look.", "One second.", "Stand by.")
+    # said in turn, so one comes back only after all the others
+    CHECKING = ("Copy, checking.", "Let me look.", "One second.", "Stand by.", "Checking now.", "Let me see.", "On it.",
+                "Just a moment.", "Looking at it now.", "Give me a second.")
 
     def _make_checking(self) -> None:
         """Those clips are made beforehand, so the driver hears at once that the question arrived."""
@@ -442,7 +449,7 @@ class LiveService:
 
     def _checking(self) -> None:
         from .engineer import Msg
-        self._checks = getattr(self, "_checks", -1) + 1
+        self._checks = getattr(self, "_checks", random.randrange(len(self.CHECKING))) + 1
         self._radio(Msg(self.CHECKING[self._checks % len(self.CHECKING)], priority=0, expires=2.0, kind="ack"), gated=False)
 
     def _say_answer(self, text: str) -> None:
@@ -549,6 +556,7 @@ class LiveService:
             return
         if ans.command in ("turns_on", "turns_off"):
             self.turn_calls_on = ans.command == "turns_on"
+            self.turn_recall.clear()                    # asked for: every turn is named again from here
         elif ans.command:
             self.coaching = ans.command == "coaching_on"
             if self.speaker is not None and not self.coaching:
@@ -780,6 +788,7 @@ class LiveService:
                 self.rolling.clear()
                 self.judged.clear()
                 self._guide_from, self._said_guide = None, set()
+                self.turn_recall.clear()
                 self._reference(s)
             self._session_step(s)                    # a new session, or the pit lane: before this reading is used
             prev_lap = self.builder.lap
@@ -943,6 +952,7 @@ class LiveService:
         self.judged = set()
         self.saved = []
         self._said_focus, self._said_guide, self._guide_from = set(), set(), None
+        self.turn_recall.clear()
         self.wear_hist.clear()
         self.gap_hist.clear()
         self.gaps = None
