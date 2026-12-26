@@ -13,6 +13,7 @@ from typing import Optional
 from driverdirector.phrasing import w as words
 
 from .engineer import Msg
+from .recall import Recall
 from .tyrewindow import TyreWindow
 
 UNLIMITED = 1_000_000          # mMaxLaps is LONG_MAX when the race is timed
@@ -68,6 +69,8 @@ class RaceWatch:
     _yellow: Optional[int] = None
     _sector: tuple = (0, 0, 0)
     _yellow_said: float = -1e9      # session time the last local-yellow call was made
+    _yellow_heard: Recall = field(default_factory=Recall)      # sector -> the lap its yellow was last heard
+    _yellow_seen: dict = field(default_factory=dict)           # sector -> (lap, session time) it was last yellow
     _flag: int = 0
     _place_was: Optional[int] = None               # the place last known or said
     _place_new: Optional[tuple] = None             # (a different place, since when)
@@ -258,9 +261,15 @@ class RaceWatch:
                 out.append(Msg("Pits are open.", priority=1, expires=20, kind="flag"))
             elif yellow == 2:
                 out.append(Msg("Pits are closed.", priority=1, expires=20, kind="flag"))
-        if any(sector[i] and not self._sector[i] for i in range(3)) and phase != 6 and s["t"] - self._yellow_said > 45:
-            self._yellow_said = s["t"]
-            out.append(Msg("Local yellow ahead, careful.", priority=0, expires=8, kind="flag"))
+        lap, now = me["laps"], s["t"]
+        fresh = [i for i in range(3) if sector[i] and not self._sector[i] and self._yellow_news(i, lap, now)]
+        if fresh and phase != 6 and now - self._yellow_said > 45:
+            self._yellow_said = now
+            out.append(Msg("Local yellow ahead, careful.", priority=0, expires=8, kind="flag",
+                           said=self._yellow_heard.later(*((i, lap) for i in fresh))))
+        for i in range(3):
+            if sector[i]:
+                self._yellow_seen[i] = (lap, now)
         if me["flag"] == 6 and self._flag != 6:
             out.append(Msg("Blue flag, faster car behind. Let them by.", priority=0, expires=10, kind="flag"))
         pen = me["penalties"]
@@ -269,6 +278,17 @@ class RaceWatch:
         elif pen < self._pen and pen == 0:
             out.append(Msg("Penalty cleared.", priority=1, expires=20, kind="penalty"))
         self._phase, self._yellow, self._sector, self._flag, self._pen = phase, yellow, sector, me["flag"], pen
+
+    YELLOW_CLEAR_S = 300.0         # clear for this long (or a whole lap): the next yellow there is a new incident
+
+    def _yellow_news(self, i: int, lap: int, now: float) -> bool:
+        """Whether a yellow coming out in sector `i` is worth a call: not the same one flickering or still being cleared,
+        which the driver heard about within the last few laps. Another sector, or one that had been clear for a whole lap, is a new
+        incident and always called."""
+        if self._yellow_heard.due(i, lap):
+            return True
+        seen_lap, seen_t = self._yellow_seen.get(i, (lap, now))
+        return lap - seen_lap >= 2 or not 0 <= now - seen_t < self.YELLOW_CLEAR_S
 
     # ---- weather -------------------------------------------------------------------------------------------------
     def _weather(self, s: dict, out: list) -> None:
