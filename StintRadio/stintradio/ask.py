@@ -84,8 +84,11 @@ ON = re.compile(r"\b(start|resume|restart|turn on|switch on|enable|begin|continu
                 r"|\bcoach me\b", re.I)
 
 
-GREETING = re.compile(r"^\W*(hi|hey|hello|hiya|yo|morning|evening|afternoon|good (morning|afternoon|evening)|radio check|"
-                      r"(can|do) you hear me|are you (there|listening)|comms? check|testing)\b[\w\s,'!?.]{0,30}$", re.I)
+_HELLO = r"(?:hi|hey|hello|hiya|yo|good (?:morning|afternoon|evening)|morning|evening|afternoon)"
+_CHECK = r"(?:radio check|comms? check|testing|(?:can|do) you (?:hear|read|copy) me|are you (?:there|listening|with me)|how are you)"
+# nothing but a hello (with a name) and/or a radio check: "Hey Bono, do I have damage?" is a question
+GREETING = re.compile(rf"^\W*(?:{_HELLO}(?:\W+(?!{_CHECK})[\w']+)?(?:\W+{_CHECK})?|(?:[\w']+\W+)?{_CHECK})"
+                      r"(?:\W+(?:now|please|over|mate))?\W*$", re.I)
 GREET_REPLIES = ("Loud and clear{n}.", "Hey{n}, I hear you.", "Loud and clear{n}, go ahead.", "Copy{n}, I'm here.")
 
 
@@ -216,6 +219,12 @@ def facts(svc) -> str:
         tw = ""
     if tw and isinstance(tw, str):
         lines.append(tw)
+    try:
+        changes = svc.setup_log.facts()
+    except Exception:                                  # never let it stop an answer
+        changes = ""
+    if changes and isinstance(changes, str):
+        lines.append(changes)
     sf = getattr(svc, "start_fuel", None)
     if sf is not None:
         try:
@@ -477,8 +486,9 @@ def answer(question: str, fact_text: str, client, model: str = "", lookup=None, 
 
 
 def handle(path: Path, svc, key: str, client, language: str = "", post=None, model: str = "",
-           native_tools: bool = False, wake: bool = False, on_slow=None) -> Optional[Answer]:
-    """(`on_slow()` is called when Claude is needed, which takes a few seconds. `wake`: the clip may start with the engineer's name, which is not part of the question.) clip -> question -> Answer (None when nothing was understood). The clip is always deleted."""
+           native_tools: bool = False, wake: bool = False, on_slow=None, check=None) -> Optional[Answer]:
+    """(`on_slow()` is called when Claude is needed, which takes a few seconds. `check(text)`: False when the clip was not meant
+    for the engineer. `wake`: the clip may start with the engineer's name, which is not part of the question.) clip -> question -> Answer (None when nothing was understood). The clip is always deleted."""
     try:
         question = transcribe(path, key, language, post)
     finally:
@@ -487,11 +497,16 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
             path.parent.rmdir()
         except OSError:
             pass
+    if check is not None and not check(question):
+        return None
     if wake:
         from .ears import strip_wake
         question = strip_wake(question) or question
     if len(question.split()) < 2:
         return None
+    logged = setup_change_answer(svc, question)
+    if logged is not None:
+        return logged
     eng = getattr(svc, "engineer", None)
     hello = greeting_reply(question, getattr(eng, "driver", "") or getattr(getattr(svc, "cfg", None), "driver_name", "") or "",
                            len(getattr(svc, "qa", []) or []))
@@ -531,6 +546,16 @@ def landmark_answer(svc, question: str) -> Optional[str]:
         return landmarks.answer(svc, question)
     except Exception:                                   # never let it stop an answer
         return None
+
+
+def setup_change_answer(svc, question: str) -> Optional[Answer]:
+    """"I changed my wing to six": logged and compared later (setupchange.py), answered here without Claude. None when it is
+    about something else. Never raises: a fault here leaves it to Claude."""
+    try:
+        reply = svc.heard_setup_change(question)
+    except Exception:
+        return None
+    return Answer(reply, question=question) if isinstance(reply, str) and reply else None
 
 
 def pit_answer(svc, question: str) -> Optional[Answer]:

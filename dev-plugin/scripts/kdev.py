@@ -8,10 +8,13 @@ Standard library only. Every command prints markdown or JSON; non-zero exit mean
   kdev.py round start [NAME]                          a fresh git worktree and branch improve/<id> (the sandbox)
   kdev.py round check ID                              tests plus a dashboard smoke test of the sandbox copy
   kdev.py round finish ID                             writes the round report (diff, tests, smoke); never merges
+  kdev.py round update ID                             merges the main checkout's newest commit into the round's branch, lets
+                                                      the Claude CLI settle overlapping edits, then checks and reports again
   kdev.py loop --rounds N [--go] [--app ...]          runs N rounds headless with the Claude CLI (without --go it
                                                       only prints what it would do)
 
-The sandbox: every round works in its own git worktree under %LOCALAPPDATA%KerbApexounds on its own branch, with its own temporary
+The sandbox: every round works in its own git worktree under %LOCALAPPDATA%KerbApex
+ounds on its own branch, with its own temporary
 settings folder (APPDATA), a spare port, and no API keys in the environment. The real app, its settings, voice
 cache and recordings are never touched, nothing is pushed, and nothing is merged: the branch is for you to review.
 """
@@ -280,6 +283,58 @@ learnt), commit on this branch with a clear message, and finish with a short sum
 """
 
 
+def headless(claude: str, tree: Path, prompt: str, tools, timeout: int = 3600) -> str:
+    """One Claude CLI run inside a sandbox worktree, without API keys and with its own settings folder."""
+    env = clean_env(tree, Path(tempfile.mkdtemp(prefix="kdev_appdata_")))
+    for k in ("PATH", "SYSTEMROOT", "USERPROFILE", "LOCALAPPDATA"):
+        env[k] = os.environ.get(k, "")
+    return run([claude, "-p", prompt, "--permission-mode", "acceptEdits", "--allowedTools", *tools], cwd=tree, env=env,
+               timeout=timeout)[1]
+
+
+UPDATE_PROMPT = """This folder is a git worktree in the middle of a merge: the branch improve/{rid} (one new feature) is being
+brought up to date with the main code, where other features landed meanwhile. These files have conflict markers:
+{files}
+
+Edit those files so that BOTH sides keep working: the new feature of this branch and everything the main code has. Usually both
+blocks stay, one after the other. Remove every conflict marker. Look at the code around them and at what calls it; where both
+sides changed the same line, combine the two. Change nothing else, run no git command that changes anything, start no app, show
+no window: the user may be racing. The merge is committed and all tests are run after you finish.
+"""
+
+
+def round_update(rid: str, apps, base: str = "") -> Path:
+    """Bring a finished round up to date with the main checkout's newest commit, in its own sandbox, and check it again."""
+    tree = round_dir(rid)
+    if not tree.exists():
+        raise SystemExit(f"no such round: {rid}")
+    base = base or git("rev-parse", "HEAD")[1].strip()
+    rc, out = git("merge", "--no-ff", "--no-edit", base, cwd=tree)
+    if rc:
+        files = git("diff", "--name-only", "--diff-filter=U", cwd=tree)[1].split("\n")
+        files = [f.strip() for f in files if f.strip() and not f.startswith("warning:")]
+        why = "" if files else f"could not start the merge: {out.strip()[-300:]}"
+        claude = find_claude()
+        if files and not claude:
+            why = "the Claude CLI was not found"
+        if not why:
+            said = headless(claude, tree, UPDATE_PROMPT.format(rid=rid, files="\n".join("- " + f for f in files)),
+                            ["Read", "Edit", "Glob", "Grep", "Bash(git diff:*)", "Bash(git log:*)", "Bash(git show:*)"], 1200)
+            print(said.strip()[-1500:])
+            left = [f for f in files if not (tree / f).is_file()
+                    or re.search(r"^(<{7} |>{7} )", (tree / f).read_text(encoding="utf-8", errors="replace"), re.M)]
+            if left:
+                why = "still in conflict: " + ", ".join(left)
+            else:
+                git("add", "--", *files, cwd=tree)
+                rc, out = git("commit", "--no-edit", cwd=tree)
+                why = f"could not commit the merge: {out.strip()[-300:]}" if rc else ""
+        if why:
+            git("merge", "--abort", cwd=tree)
+            raise SystemExit(why)
+    return round_finish(rid, apps)
+
+
 def loop(rounds: int, apps, go: bool, base: str = "HEAD", task: str = "") -> None:
     claude = find_claude()
     print(f"# Self-improvement loop: {rounds} round(s) on {', '.join(apps)}")
@@ -294,15 +349,10 @@ def loop(rounds: int, apps, go: bool, base: str = "HEAD", task: str = "") -> Non
         rid = round_start(f"auto{n}", base)
         tree = round_dir(rid)
         print(f"\n## Round {n}: {rid}")
-        env = clean_env(tree, Path(tempfile.mkdtemp(prefix="kdev_appdata_")))
-        env["PATH"] = os.environ.get("PATH", "")
-        env["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", "")
-        env["USERPROFILE"] = os.environ.get("USERPROFILE", "")
-        env["LOCALAPPDATA"] = os.environ.get("LOCALAPPDATA", "")
-        rc, out = run([claude, "-p", ROUND_PROMPT.format(apps=", ".join(apps), rid=rid, task=(f"YOUR TASK FOR THIS ROUND (from the user): {task}\n\n" if task else "")), "--permission-mode", "acceptEdits",
-                       "--allowedTools", "Read", "Edit", "Write", "Glob", "Grep", "Bash(python:*)", "Bash(git add:*)",
-                       "Bash(git commit:*)", "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)"],
-                      cwd=tree, env=env, timeout=3600)
+        out = headless(claude, tree, ROUND_PROMPT.format(
+            apps=", ".join(apps), rid=rid, task=(f"YOUR TASK FOR THIS ROUND (from the user): {task}\n\n" if task else "")),
+            ["Read", "Edit", "Write", "Glob", "Grep", "Bash(python:*)", "Bash(git add:*)", "Bash(git commit:*)",
+             "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)"])
         print(out.strip()[-3000:])
         report = round_finish(rid, apps)
         print(f"report: {report}")
@@ -315,7 +365,7 @@ def main(argv=None) -> int:
         p = sub.add_parser(name)
         p.add_argument("--app", choices=list(APPS))
     r = sub.add_parser("round")
-    r.add_argument("action", choices=["start", "check", "finish"])
+    r.add_argument("action", choices=["start", "check", "finish", "update"])
     r.add_argument("arg", nargs="?", default="")
     r.add_argument("--app", choices=list(APPS))
     r.add_argument("--base", default="HEAD", help="start the round from this branch or commit")
@@ -340,6 +390,9 @@ def main(argv=None) -> int:
             return 0
         if not a.arg:
             raise SystemExit("give the round id")
+        if a.action == "update":
+            print(f"report: {round_update(a.arg, apps, '' if a.base == 'HEAD' else a.base)}")
+            return 0
         if a.action == "check":
             text, ok = round_check(a.arg, apps)
             print(text)

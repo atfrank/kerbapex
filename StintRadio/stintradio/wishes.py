@@ -4,7 +4,12 @@ A request becomes one sandboxed improvement round (dev-plugin/scripts/kdev.py lo
 works on its own git worktree and branch, with tests and a smoke check, never touching the running app. When the round
 passes, its branch is merged into this checkout (always a merge commit, so it can be reverted), the tests run again
 here, and StintRadio restarts itself without a window so the game keeps the focus. After the restart the engineer says
-what is new. A round that fails, a merge that conflicts or tests that fail here change nothing that runs.
+what is new. A round that fails or tests that fail here change nothing that runs.
+
+When the code moved on while a feature was being built and the two overlap, the round is brought up to date in its own
+worktree (kdev.py round update: Claude settles the overlap, every check runs again) and merged after that. When files it
+needs have edits here that are not committed, the finished build is kept ("ready") and tried again every minute, also after
+a restart.
 
 Builds run one at a time; requests made meanwhile wait in order. Everything is written to builds.json and builds/*.log in
 the data folder."""
@@ -26,6 +31,8 @@ REPO = HOME.parent
 KDEV = REPO / "dev-plugin" / "scripts" / "kdev.py"
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 ANNOUNCE = "build_live.json"
+RETRY_S = 60.0                                              # how often a finished build looks whether its files are free
+READY = "ready, waiting for files that are being edited"
 
 
 def _run(cmd, cwd, timeout=900):
@@ -69,6 +76,7 @@ class Wishes:
         self.queue: list[dict] = []
         self.current: Optional[dict] = None
         self.done: list[dict] = []
+        self.ready: list[dict] = []                         # built and checked; files they need have uncommitted edits
         self.start_thread = start_thread
         self._thread: Optional[threading.Thread] = None
 
@@ -82,6 +90,8 @@ class Wishes:
                 parts.append(f"Being built now ({mins:.0f} minutes so far): {self.current['want']}.")
             if self.queue:
                 parts.append("Waiting to be built: " + "; ".join(w["want"] for w in self.queue) + ".")
+            for w in self.ready:
+                parts.append(f"Build '{w['want']}': {w['result']}.")
             for w in self.done[-3:]:
                 parts.append(f"Build '{w['want']}': {w['result']}.")
         return " ".join(parts)
@@ -90,36 +100,57 @@ class Wishes:
         """Queue a build; returns what the engineer adds to the reply."""
         want = " ".join(str(want).split())[:400]
         with self.lock:
-            if any(w["want"].lower() == want.lower() for w in self.queue + ([self.current] if self.current else [])):
+            if any(w["want"].lower() == want.lower() for w in self.queue + self.ready + ([self.current] if self.current else [])):
                 return "That one is already being built."
             w = {"want": want, "asked": time.time(), "started": 0.0, "result": "waiting"}
             self.queue.append(w)
             ahead = len(self.queue) - 1 + (1 if self.current else 0)
             self._save()
-            if self._thread is None or not self._thread.is_alive():
-                self._thread = threading.Thread(target=self._work, daemon=True)
-                if self.start_thread:
-                    self._thread.start()
+            self._start()
         return "It's queued behind another build." if ahead else ""
 
     # ---- the work ------------------------------------------------------------------------------------------------
+    def _start(self) -> None:
+        if self._thread is None or not self._thread.is_alive():
+            self._thread = threading.Thread(target=self._work, daemon=True)
+            if self.start_thread:
+                self._thread.start()
+
+    def _next(self) -> Optional[dict]:
+        """What to work on: a finished build whose files are free, else the next request."""
+        def free(r: dict) -> bool:
+            try:
+                return not self.blocked(r["branch"])
+            except Exception:                                # git is busy or the branch is gone: look again later
+                return False
+        w = next((r for r in list(self.ready) if free(r)), None)
+        with self.lock:
+            if w is not None:
+                self.ready.remove(w)
+            elif self.queue:
+                w = self.queue.pop(0)
+                w["started"] = time.time()
+            self.current = w
+            if w is None and not self.ready:
+                self._thread = None                          # nothing left: the next request starts a new thread
+            self._save()
+        return w
+
     def _work(self) -> None:
         while True:
-            with self.lock:
-                if not self.queue:
-                    self.current = None
-                    self._save()
+            w = self._next()
+            if w is None:
+                if not self.ready:
                     return
-                self.current = w = self.queue.pop(0)
-                w["started"] = time.time()
-                self._save()
+                time.sleep(RETRY_S)
+                continue
             try:
-                live = self.build(w)
+                live = self.land(w) if w.get("branch") else self.build(w)
             except Exception as e:
                 w["result"] = f"failed ({str(e)[:120]})"
                 live = False
             with self.lock:
-                self.done.append(w)
+                (self.ready if w["result"] == READY else self.done).append(w)
                 self.current = None
                 self._save()
             if live:
@@ -154,12 +185,50 @@ class Wishes:
             w["result"] = "no change was made"
             self.say(f"The build for {w['want']} came back empty. Nothing changed.")
             return False
-        rc, out = self.run(["git", "merge", "--no-ff", "--no-edit", w["branch"]], self.repo, 120)
+        return self.land(w)
+
+    def blocked(self, branch: str) -> list[str]:
+        """The files the branch changes that have uncommitted edits here (git would refuse the merge). Anything staged blocks too."""
+        def files(*cmd) -> set:
+            rc, out = self.run(["git", "-c", "core.quotepath=off", *cmd], self.repo, 60)
+            if rc != 0:
+                raise RuntimeError(f"git {cmd[0]}: {out.strip()[-80:]}")
+            return {ln.strip() for ln in out.splitlines() if ln.strip() and not ln.startswith("warning:")}
+        here = files("diff", "--name-only", "HEAD") | files("ls-files", "--others", "--exclude-standard", "--full-name")
+        return sorted(here & files("diff", "--name-only", f"HEAD...{branch}") | files("diff", "--name-only", "--cached"))
+
+    def _merge(self, branch: str) -> bool:
+        rc, _ = self.run(["git", "merge", "--no-ff", "--no-edit", branch], self.repo, 120)
         if rc != 0:
             self.run(["git", "merge", "--abort"], self.repo, 60)
-            w["result"] = "built but could not be merged, not applied"
-            self.say(f"The build for {w['want']} clashes with other changes. Nothing changed.")
-            return False
+        return rc == 0
+
+    def _update(self, w: dict) -> bool:
+        """Bring the round up to date with the code here, in its own worktree, and check it again."""
+        rid = w["branch"].split("/", 1)[1]
+        rc, out = self.run([venv_python(), str(KDEV), "round", "update", rid, "--app", "stintradio"], self.repo, 2400)
+        (self.folder / "builds" / f"{time.strftime('%Y%m%d-%H%M%S')}-update.log").write_text(f"{w['want']}\n\n{out}",
+                                                                                           encoding="utf-8")
+        rep = re.search(r"report: (.+ROUND_REPORT\.md)", out)
+        report = Path(rep.group(1).strip()) if rc == 0 and rep else None
+        return bool(report and report.is_file()
+                    and "all checks passed" in report.read_text(encoding="utf-8", errors="replace"))
+
+    def land(self, w: dict) -> bool:
+        """Merge a build that passed its checks; True when it is in and the tests pass here."""
+        for attempt in range(3):                            # the code here can move on again during an update
+            if self.blocked(w["branch"]):
+                if not w.get("told"):
+                    w["told"] = True
+                    self.say(f"The build for {w['want']} is ready, but its files are being edited. It goes in once they're saved.")
+                w["result"] = READY
+                return False
+            if self._merge(w["branch"]):
+                break
+            if attempt == 2 or not self._update(w):
+                w["result"] = "built but could not be combined with other changes, not applied"
+                self.say(f"The build for {w['want']} clashes with other changes. Nothing changed.")
+                return False
         rc, out = self.run([venv_python(), "-m", "pytest", "-q", "-x", "-p", "no:cacheprovider"], self.repo / "StintRadio", 900)
         if rc != 0:
             self.run(["git", "revert", "-m", "1", "--no-edit", "HEAD"], self.repo, 120)
@@ -181,6 +250,7 @@ class Wishes:
 
     def resume(self) -> Optional[str]:
         """After a restart: what to announce, and the requests that were still waiting go back in the queue."""
+        self._keep_ready()
         p = self.folder / ANNOUNCE
         if not p.is_file():
             return None
@@ -193,9 +263,23 @@ class Wishes:
             self.request(want)
         return f"The radio's back. New: {d['want']}." if d.get("want") else None
 
+    def _keep_ready(self) -> None:
+        """The finished builds that were waiting for their files, from before the restart."""
+        try:
+            rows = json.loads((self.folder / "builds.json").read_text(encoding="utf-8"))
+            rows = [r for r in rows if r.get("result") == READY and r.get("branch") and r.get("want")]
+        except (OSError, ValueError, AttributeError, TypeError):
+            return
+        with self.lock:
+            have = {w.get("branch") for w in self.ready + ([self.current] if self.current else [])}
+            rows = [r for r in rows if r["branch"] not in have]
+            self.ready += rows
+            if rows:
+                self._start()
+
     def _save(self) -> None:
         try:
-            rows = self.done[-20:] + ([self.current] if self.current else []) + self.queue
+            rows = self.done[-20:] + self.ready + ([self.current] if self.current else []) + self.queue
             (self.folder / "builds.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")
         except OSError:
             pass

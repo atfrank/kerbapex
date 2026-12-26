@@ -19,4 +19,7 @@ devices on your network. It contains no personal data beyond driver names the ga
 
 Microphone audio is used for a question and is not saved. With `live.listen` on, the microphone is open all the time while
 the coach runs, but what it hears is matched on this PC by Windows' offline speech recogniser and dropped; only the question
-after the engineer's name is recorded, sent to ElevenLabs to be written out, and deleted.
+after the engineer's name is recorded, sent to ElevenLabs to be written out, and deleted. When a push-to-talk question starts
+with the name, the few words the recogniser wrote for the name are kept in `ears_learned.json` in the data folder (and noted in
+audio.log), so that it wakes on them too. What sounds like one of those is also sent to be written out, and dropped if the name
+is not in it.
