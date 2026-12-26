@@ -45,6 +45,7 @@ FIELDS = [
     ("live", "ptt_auto_stop", "Push-to-talk stops when you stop talking", "check", None),
     ("live", "lively", "Lively engineer (varied lines)", "check", None),
     ("live", "countdown", "Braking countdown", "choice", ["focus", "all", "off"]),
+    ("live", "brake_guide", "Braking guide on the overlay", "check", None),
     ("live", "coach_laps", "Full coaching laps", "number", None),
     ("live", "briefing", "Briefing before a session", "check", None),
     ("live", "corner_guide", "Corner-guide laps", "number", None),
