@@ -3,7 +3,7 @@
 The distance board is worked out: the metres from the reference lap's braking point to where that lap turns in, against the
 boards circuits usually have (50, 100, 150, 200, 300 m). No sim tells whether a board really stands there, so the driver can
 say so ("there are no boards at turn three"), or name what they do see ("turn three, brake at the marshal post"). That is kept
-per track in landmarks.json and said instead. A landmark is kept with the place on the lap it marks, not only the turn number:
+per track in landmarks.json and said instead, and so is what was seen in pictures of the game (boardlook.py). A landmark is kept with the place on the lap it marks, not only the turn number:
 numbers come from the reference lap and can change, and another car or a faster reference may brake somewhere else."""
 from __future__ import annotations
 
@@ -70,7 +70,8 @@ def board_phrase(metres: Optional[float]) -> str:
 
 # ---- what the driver named ---------------------------------------------------------------------------------------
 class Landmarks:
-    """Track -> [{apex, brake, rel, name}] (metres on the lap; name '' = no boards there), in landmarks.json."""
+    """Track -> [{apex, brake, rel, name}] (metres on the lap; name '' = no boards there), in landmarks.json. With "seen": true it
+    comes from pictures of the game (boardlook.py), else from the driver."""
 
     def __init__(self, path: Optional[Path] = None):
         self.path = path or data_dir() / "landmarks.json"
@@ -78,7 +79,8 @@ class Landmarks:
         try:
             d = json.loads(self.path.read_text(encoding="utf-8"))
             for t, marks in d.items():
-                self.tracks[t] = [{"apex": float(m["apex"]), "brake": float(m["brake"]), "rel": str(m["rel"]), "name": str(m["name"])}
+                self.tracks[t] = [{"apex": float(m["apex"]), "brake": float(m["brake"]), "rel": str(m["rel"]), "name": str(m["name"]),
+                                    **({"seen": True} if m.get("seen") else {})}
                                   for m in marks]
         except OSError:
             pass
@@ -107,10 +109,11 @@ class Landmarks:
         near = [m for m in self.tracks.get(self._key(track), []) if abs(m["apex"] - apex) <= SAME_CORNER_M]
         return min(near, key=lambda m: abs(m["apex"] - apex)) if near else None
 
-    def put(self, track: str, corner, rel: str, name: str) -> bool:
+    def put(self, track: str, corner, rel: str, name: str, seen: bool = False) -> bool:
         self._drop(track, corner.apex)
         self.tracks.setdefault(self._key(track), []).append(
-            {"apex": round(corner.apex, 1), "brake": round(corner.brake, 1), "rel": rel, "name": name})
+            {"apex": round(corner.apex, 1), "brake": round(corner.brake, 1), "rel": rel, "name": name,
+             **({"seen": True} if seen else {})})
         return self.save()
 
     def forget(self, track: str, apex: float) -> bool:
@@ -135,8 +138,8 @@ def phrase(marks: Optional[Landmarks], track: str, corner) -> str:
             return f"{m['rel']} the {m['name']}"
         if abs(later) <= MOVED_M and m["rel"] == "at":
             return f"{'just after' if later > 0 else 'just before'} the {m['name']}"
-    elif m is not None:
-        return ""                                       # the driver said there are no boards here
+    elif m is not None and (not m.get("seen") or abs(corner.brake - m["brake"]) <= SAME_M):
+        return ""                                       # the driver said there are no boards here, or the pictures of this place show none
     t = getattr(corner, "turn_in", None)
     return board_phrase(t - corner.brake if t is not None else None)
 
@@ -237,6 +240,7 @@ def facts(svc) -> str:
         p = phrase(marks, s.track, c)
         if p:
             m = marks.get(s.track, c.apex) if marks is not None else None
-            out.append(f"turn {c.n} {p} ({'named by the driver' if m and m['name'] and m['name'] in p else 'estimated'})")
+            how = "estimated" if not (m and m["name"] and m["name"] in p) else "seen in pictures of the game" if m.get("seen") else "named by the driver"
+            out.append(f"turn {c.n} {p} ({how})")
     return ("BRAKING MARKS (the reference lap's braking points; an estimated board is worked out from the metres to the turn-in, whether "
             "it stands there is not known): " + "; ".join(out) + ".") if out else ""

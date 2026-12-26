@@ -67,6 +67,8 @@ def view(svc) -> dict:
 def _mark(svc, s, c) -> str:
     """The trackside cue the engineer calls for this corner ("just after the hundred board"), so that the overlay and the radio
     say the same; '' in a StintRadio without those calls, or when they are off or know none."""
+    if getattr(getattr(svc, "board_look", None), "active", False):
+        return ""                                     # it could be in the pictures, and be read back as a board that stands there
     try:
         said = svc._brake_mark(s, c)
         return said if isinstance(said, str) else ""

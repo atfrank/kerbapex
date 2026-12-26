@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **"Look for the braking boards"** (`boardlook.py`): the engineer takes up to three pictures of the game on the way to each braking point (60 m and 30 m before it, and at it), has Claude read which board, cone or other landmark really stands there, and calls that instead of the estimated board. One corner: "look for the board at turn three"; "stop taking pictures" ends it. A mark has to be seen in two pictures to count. Where the pictures are clear and show nothing, only the turn number is said; where they are not clear, the estimate stays. What you named yourself is never replaced. He takes pictures only after you ask, only while the game is the window in front; StintRadio does not save them, and they go to Claude through your own CLI login.
 - **"Tell me when the tyres are up to temperature"**: the engineer calls it once, when all four tyres are in their window, or have reached a temperature you name ("tell me when they are at eighty-five degrees"). RaceRoom gives its own window; Le Mans Ultimate gives none, so there it is a rule of thumb per compound, and the engineer says so. A tyre that is over the window is named. Not called in the pits.
 - **A restart no longer loses a feature build**: StintRadio finds the build that was going (and the ones waiting) again, waits for it and puts it in; one that died is built again once.
 - **No terminal over the game**: the plugin's start command and the feature builds start their programs without a console window.

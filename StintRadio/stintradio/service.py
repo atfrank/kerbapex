@@ -84,6 +84,8 @@ class LiveService:
         self.brake_marks_on: Optional[bool] = None # "stop calling the braking points" on the radio: overrides live.brake_marks until restart
         from .landmarks import Landmarks
         self.landmarks = Landmarks()               # what the driver brakes by in each corner, named on the radio, per track
+        from .boardlook import BoardLook
+        self.board_look = BoardLook()              # "look for the braking boards": pictures of the game at each braking point
         self._said_turn: set = set()               # (lap the corner is on, corner number) already named
         from .recall import Recall
         self.turn_recall = Recall()                # corner number -> the lap its turn call was last heard
@@ -281,6 +283,23 @@ class LiveService:
             return phrase(self.landmarks, s.track, c)
         except Exception:                                 # the turn number is still called
             return ""
+
+    def _look_step(self, s) -> None:
+        """Pictures at the braking points while the driver has asked for them (boardlook.py); says so when they are through."""
+        look = self.board_look
+        if not look.active or self.replaying:
+            return
+        try:
+            said = look.step(s, self.coach.corners, self.landmarks)
+            if look.error:
+                self.error, look.error = f"braking boards: {look.error}", ""
+            if said:
+                from .engineer import Msg
+                self.turn_recall.clear()                  # the turns are named again, now with what is there
+                self._radio(Msg(said, priority=1, expires=120.0, kind="answer"))
+        except Exception as e:                            # must never stop the coaching loop
+            look.stop()
+            self.error = f"braking boards: {type(e).__name__}: {str(e)[:120]}"
 
     def _driver_name(self) -> str:
         """The first name the engineer uses: live.driver_name, else the player's name from the game (RaceRoom)."""
@@ -705,6 +724,7 @@ class LiveService:
         if self.ears is not None:
             self.ears.stop()
             self.ears = None
+        self.board_look.stop()
         self.stop_flag = True
         self.status = "stopped"
         for v in {self._chatterbox, self.radio.chatterbox if self.radio is not None else None} - {None}:
@@ -951,6 +971,7 @@ class LiveService:
                     for clip in self.cues.shift_due(s.dist, s.speed, s.gear, s.track_len, self.coach.shifts):
                         self.speaker.say(clip)
             if self.coach and not in_pit:
+                self._look_step(s)
                 cur = LP.Lap(s.track, s.car, 0.0, "live", self.builder.cur)
                 for c in self.coach.corners:
                     if c.n not in self.judged and s.dist >= c.done_at:
