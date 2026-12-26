@@ -68,6 +68,8 @@ class LiveService:
         self._chatterbox = None
         self.unspoken: deque = deque(maxlen=4)   # (time, text) of calls the voice could not make: the overlay shows them as text
         self.coaching = True             # corner coaching on/off by voice (race calls and answers always stay on)
+        self.brake_guide_on: Optional[bool] = None   # "hide the braking guide" on the radio: overrides live.brake_guide until restart
+        self.brake_guide_asked: Optional[float] = None    # when an overlay window last asked for it (time.monotonic)
         self.recent_laps: dict = {}          # lap number -> the Lap just driven (last few; for the engineer's lookups)
         self.lap_log: list = []              # (lap number, time) of the laps completed this session
         self.last_sectors: list = []         # cumulative sector times of the last completed lap

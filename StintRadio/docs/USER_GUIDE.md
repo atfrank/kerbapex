@@ -98,6 +98,8 @@ choices, pit-lane time loss), it says so.
 - The overlay over a windowed or borderless game: the control panel's Overlay Start, or `python -m stintradio overlay`. Tick
   **See-through (native, new)** in the panel, or add `--engine native`, for a window with no background at all: only the map,
   delta, sector chips and border are drawn, and the game shows everywhere else. The hotkeys and saved layout are the same.
+  Before each corner it counts down to the reference lap's braking point ("TURN 5 · 120 m"), then shows "T5 BRAKE NOW". Say "hide
+  the braking guide" or "show the braking guide", or set `live.brake_guide`. It needs a reference lap.
 - `http://<this PC's address>:6420/race`: a read-only race page for a laptop or phone (gaps, position, fuel, tyres,
   experiment status). Turn on `live.lan` and allow StintRadio through the Windows firewall for private networks.
   Other devices can open only this page.

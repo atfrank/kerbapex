@@ -16,6 +16,8 @@ from __future__ import annotations
 import math
 from typing import Callable, Optional
 
+from .brakeguide import Countdown
+
 LIT_M, TRAIL_M, EASE_S, PREDICT_S, MAX_MS = 300.0, 160.0, 0.22, 1.6, 110.0
 STALE_AFTER = 3                                   # missed readings before the numbers are marked as the last data
 GRIP = 56                                         # the bottom-right square that resizes, in edit mode (as overlay_window.GRIP)
@@ -304,6 +306,7 @@ class Model:
     def __init__(self) -> None:
         self.track, self.me, self.cars, self.delta, self.sectors, self.focus = None, None, {}, None, None, []
         self.missed, self.map_id = 0, None
+        self.countdown, self.guide = Countdown(), None    # the braking guide: its readings, and what to show in this frame
         self.caption = ""                             # a call the voice could not speak, shown as text for a few seconds
 
     @property
@@ -349,6 +352,7 @@ class Model:
             del self.cars[key]
 
     def step(self, dt: float, now: float) -> None:
+        self.guide = self.countdown.now(now)
         for c in ([self.me] if self.me else []) + list(self.cars.values()):
             c.move(dt, now, self.lap, self.stale)
 
@@ -570,6 +574,43 @@ def map_items(model: Model, box: tuple, view: Callable, w: int, u: float, th: di
     return items
 
 
+CAPS_W = 0.72                                     # the width of a capital, with the room GDI+ leaves round a string: CHAR_W cuts "BRAKE NOW" off
+
+
+def guide_metres(ahead: float) -> int:
+    """The countdown's number: tens of metres, fives over the last 100 (single metres cannot be read at speed), rounded up so
+    that it never says 0 before the braking point."""
+    step = 10 if ahead > 100 else 5
+    return max(step, math.ceil(ahead / step) * step)
+
+
+def guide_items(box: tuple, g: dict, th: dict, u: float) -> list:
+    """The braking guide in the next turn's place: the turn and the metres to the reference's braking point over a bar that
+    fills up, then the whole plate red with BRAKE NOW. The line between is the trackside cue the engineer calls, if there is
+    one, else what the corner is like."""
+    x, y, w, h = box
+    r, pad = min(h * 0.2, u * 1.2), min(w * 0.04, u * 1.2)
+    iw = w - 2 * pad
+    if g["now"]:
+        text, ink = f"T{g['n']} BRAKE NOW", ink_on(KERB)
+        return [("rect", x, y, w, h, r, KERB, ink, max(1.5, u * 0.35), False),
+                ("text", text, x, y, w, h, fit_size(text, iw * CHAR_W / CAPS_W, h * 0.62), "bold", "center", ink, None, 0)]
+    second = ""
+    if h >= u * 6:
+        second = f"brake {g['mark']}" if g.get("mark") else next_lines({"z": g, "ahead": g["ahead"], "inside": False})[1]
+    ink = ink_on(th["chip"])
+    h1, h2, bar = h * (0.5 if second else 0.74), h * 0.28 if second else 0.0, h * 0.14
+    size = fit_size(f"TURN {g['n']} · 300 m", iw * CHAR_W / CAPS_W, h1 * 0.78)              # one size all the way down
+    items = [("rect", x, y, w, h, r, th["chip"], th["chip_edge"], max(1.0, u * 0.2), False),
+             ("text", f"TURN {g['n']} · {guide_metres(g['ahead'])} m", x + pad, y, iw, h1, size, "bold", "left", ink, None, 0)]
+    if second:
+        items.append(("text", second, x + pad, y + h1, iw, h2, fit_size(second, iw, h2 * 0.8), "bold", "left", th["dim"], None, 0))
+    by = y + h - bar - h * 0.06
+    items.append(("rect", x + pad, by, iw, bar, 0, th["chip_edge"][:3] + (110,), None, 0, False))
+    items.append(("rect", x + pad, by, max(1.0, iw * (1 - g["ahead"] / LIT_M)), bar, 0, th["bad"], None, 0, False))
+    return items
+
+
 def edit_items(w: int, h: int, u: float, th: dict) -> list:
     """Edit mode: a faint sheet over the whole window, since a fully clear pixel would let the mouse through to the game,
     a bright dashed edge, a hint, and the corner that resizes."""
@@ -595,11 +636,12 @@ def dynamic_items(model: Model, w: int, h: int, theme: str, edit: bool = False) 
     items.append(_text(text, lay["delta"], lay["delta_size"], "center" if lay["name"] == "banner" else "left", col, th["halo"]))
     for box, chip in zip(lay["chips"], chip_states(model.sectors)):
         items += chip_items(box, chip, lay["chip_size"], th)
+    guide = model.guide if lay["next"][3] > 4 and not model.stale else None
     if model.track and model.me and model.me.shown is not None:
         view = fit(model.track["pts"], lay["map"])
         items += map_items(model, lay["map"], view, w, lay["u"], th)
         nx = next_zone(model.track.get("zones"), model.me.shown, model.lap)
-        if nx and lay["next"][3] > 4:
+        if nx and lay["next"][3] > 4 and not guide:
             near = nx["inside"] or nx["ahead"] < LIT_M
             first, second = next_lines(nx)
             nxbox = lay["next"]
@@ -617,6 +659,8 @@ def dynamic_items(model: Model, w: int, h: int, theme: str, edit: bool = False) 
         mx, my, mw, mh = lay["map"]
         items.append(_text("The map draws itself as you drive", (mx, my, mw, mh), fit_size("The map draws itself as you drive", mw, lay["u"] * 2.2),
                            "center", th["ink"], th["halo"]))
+    if guide:                                                 # needs no drawn map, only a reference lap
+        items += guide_items(lay["next"], guide, th, lay["u"])
     if model.caption:                                         # the engineer's words as text when the voice could not make them
         u, pad = lay["u"], lay["u"] * 2.6
         size = max(11.0, u * 2.8)

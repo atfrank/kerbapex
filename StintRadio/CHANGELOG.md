@@ -37,6 +37,8 @@
 
 - Overlay: a native window with a truly see-through background (`--engine native`, or the tick box in the control panel), beside the Edge window, which stays the default.
 
+- **Braking guide on the overlay** (`live.brake_guide`, on by default; `brakeguide.py`): over the last 300 m before the reference lap's braking point the native overlay's next-turn block becomes "TURN 5 · 120 m" with a filling bar, then a solid red "T5 BRAKE NOW" when the car gets there. "Hide the braking guide" / "show the braking guide" on the radio switches it until restart; the spoken calls are not touched. Corners the reference takes without braking have no countdown.
+
 - Control panel: Overlay tab (shape, size, corner, theme, border, opacity, window) and Tools tab (suggestions, force-feedback advice,
   lap import, setup check, sound check, improvement rounds). The overlay windows follow a layout and opacity set from the panel.
 

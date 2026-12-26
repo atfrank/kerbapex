@@ -160,6 +160,16 @@ def create_app(s: Settings) -> FastAPI:
             return out
         return {"status": "waiting for the game" if live["waiting"] else "stopped"}
 
+    @app.get("/api/brake")
+    def brake():
+        """The next braking point, for the overlay's braking guide (asked up to ten times a second)."""
+        from . import brakeguide
+        svc = live["svc"]
+        if not svc:
+            return {"on": False}
+        svc.brake_guide_asked = time.monotonic()          # an overlay window that can show it is up
+        return brakeguide.view(svc)
+
     @app.get("/api/track")
     def track():
         """The drawing behind the race page's track map; {} until there is one."""
