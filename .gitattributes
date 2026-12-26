@@ -1,0 +1,3 @@
+# Lists every build adds a line to, in the same place: keep both sides' lines instead of a merge conflict.
+StintRadio/CHANGELOG.md merge=union
+dev-plugin/backlog.md merge=union
