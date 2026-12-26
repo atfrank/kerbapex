@@ -245,8 +245,19 @@ class Feed(threading.Thread):
         if state is not None and self.outbox.empty():
             self.state = state
 
+    def brake_tick(self) -> float:
+        """The next braking point, for the braking guide; returns the seconds to wait before asking again. A fault, or a
+        StintRadio that does not know the question, only means no guide: the rest of the overlay carries on."""
+        try:
+            b = self.call("/api/brake", timeout=0.5)
+            with self.lock:
+                self.model.countdown.reading(b, time.monotonic())
+                return self.model.countdown.wait()
+        except Exception:                             # noqa: BLE001
+            return 1.0
+
     def run(self) -> None:
-        next_at = 0.0
+        next_at = brake_at = 0.0
         while not self.stopping:
             try:
                 while True:
@@ -257,6 +268,8 @@ class Feed(threading.Thread):
             if now >= next_at:
                 next_at = now + 1.0
                 self.tick(now)
+            if now >= brake_at:
+                brake_at = now + self.brake_tick()
             time.sleep(0.05)
 
 

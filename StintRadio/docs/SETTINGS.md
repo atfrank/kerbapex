@@ -14,6 +14,7 @@ Generated from `stintradio/config.py` by `packaging/gen_settings_doc.py`. Settin
 | `style` | `engineer` | engineer: race-engineer radio (lap debrief, one focus corner, race gaps), on the straights only / countdown: a countdown before every braking point |
 | `countdown` | `focus` | engineer style: focus (only the corner to work on) / all / off |
 | `talk` | `normal` | how much the engineer says unprompted: quiet (urgent calls only) / normal / chatty |
+| `brake_guide` | `True` | the overlay window counts down the metres to the reference's braking point before each corner, with the turn number, and says BRAKE NOW there; also on/off by radio ("hide the braking guide") |
 | `lap_plan` | `True` | engineer style: the coaching comes once at the start of each lap ("Alex, for the upcoming lap, try ..."), not corner by corner |
 | `corner_guide` | `3` | engineer style: name and describe every corner before it ("Turn three, fast right.") for this many laps once a reference lap exists, for a driver who does not know the track yet; 0 = off |
 | `turn_calls` | `True` | engineer style: say the turn number before every corner ("Turn one."), numbered as in the reference lap's corner map; also on/off by radio ("stop calling the turns") |

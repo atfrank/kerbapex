@@ -275,6 +275,13 @@ def facts(svc) -> str:
             extra.append(f"{s.rpm:.0f} rpm")
         extra.append(f"throttle {s.throttle:.0f} percent, brake {s.brake:.0f} percent, steering {s.steer:+.2f}")
         lines.append("Car right now: " + ", ".join(extra) + ".")
+    try:
+        from .brakeguide import facts as guide_facts
+        guide = guide_facts(svc)
+    except Exception:                                   # never let it stop an answer
+        guide = ""
+    if guide:
+        lines.append(guide)
     lap_log = list(getattr(svc, "lap_log", []))
     if lap_log:
         lines.append("Laps this session (lap, time): " + ", ".join(f"{n}: {say_laptime(t)}" for n, t in lap_log[-8:]) + ".")
@@ -512,6 +519,9 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
                            len(getattr(svc, "qa", []) or []))
     if hello:
         return Answer(hello, question=question)
+    guide = brake_guide_answer(svc, question)            # before the spoken calls' switches: "stop showing" is not "stop calling"
+    if guide:
+        return Answer(guide, question=question)
     cmd = parse_command(question)
     if cmd:
         say = {"coaching_off": "Corner coaching off.", "coaching_on": "Corner coaching on.",
@@ -580,6 +590,15 @@ def pit_answer(svc, question: str) -> Optional[Answer]:
         svc.pit_plan = plan
         return Answer(pitmenu.confirm(plan, snap, getattr(svc, "pit_writer", None)), question=question)
     except Exception:                                   # never let the pit plan stop an answer
+        return None
+
+
+def brake_guide_answer(svc, question: str) -> Optional[str]:
+    """"Show / hide the braking guide": done here without Claude (brakeguide.py). None when it is about something else, or on a fault."""
+    try:
+        from . import brakeguide
+        return brakeguide.answer(svc, question)
+    except Exception:                                   # never let it stop an answer
         return None
 
 
