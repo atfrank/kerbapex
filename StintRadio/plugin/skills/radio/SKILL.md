@@ -47,7 +47,8 @@ question and a list of live facts go to the Claude CLI, which answers on the rad
 
 Jobs by voice (needs push-to-talk): "check my tyres in three laps" (topics tyres, fuel, position, weather, time,
 penalties; in n laps or n minutes) and "tell me when it rains / yellow / fuel under five laps / tyres past seventy percent /
-the gap behind drops under a second". Only these fixed shapes are accepted (max 8 at once); anything else is refused
+the gap behind drops under a second", and, called once, "tell me when the tyres are up to temperature / at eighty-five
+degrees". Only these fixed shapes are accepted (max 8 at once); anything else is refused
 aloud. Memory: "remember that I want no tyre talk before lap five" / "forget that" keeps short notes in
 %APPDATA%/StintRadio/memory.json, with each car and track's last best lap; both are given to Claude with the live facts.
 

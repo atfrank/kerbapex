@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **"Tell me when the tyres are up to temperature"**: the engineer calls it once, when all four tyres are in their window, or have reached a temperature you name ("tell me when they are at eighty-five degrees"). RaceRoom gives its own window; Le Mans Ultimate gives none, so there it is a rule of thumb per compound, and the engineer says so. A tyre that is over the window is named. Not called in the pits.
 - **A restart no longer loses a feature build**: StintRadio finds the build that was going (and the ones waiting) again, waits for it and puts it in; one that died is built again once.
 - **No terminal over the game**: the plugin's start command and the feature builds start their programs without a console window.
 - **Where to brake, by what you can see** (`live.brake_marks`, on by default; `landmarks.py`): the turn-number call now says it too, "Turn one, brake just after the hundred board." The board is the one nearest the reference lap's braking point, worked out from the metres to where that lap turns in; no sim tells which boards really stand there. Name what you see instead: "turn three, brake at the marshal post", "the landmark for turn four is the bridge", "there are no boards at turn five", "forget the landmark at turn three". Kept per track in `landmarks.json`. "Stop calling the braking points" leaves the turn numbers alone. Without a board near, or a clear turn-in, only the number is said.

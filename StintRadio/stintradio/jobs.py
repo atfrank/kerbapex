@@ -12,11 +12,15 @@ from driverdirector.phrasing import w as words
 
 from .engineer import Msg, say_gap
 from .racewatch import say_litres
+from .tyrewindow import asked_call, readings
 
 TOPICS = ("tyres", "fuel", "plan", "position", "weather", "time", "penalties")
-CONDITIONS = ("rain", "yellow", "fuel_laps_below", "tyres_worn_above", "gap_behind_below", "gap_ahead_below")
+CONDITIONS = ("rain", "yellow", "fuel_laps_below", "tyres_worn_above", "gap_behind_below", "gap_ahead_below",
+              "tyres_in_window", "tyres_reach")
+ONCE = ("tyres_in_window", "tyres_reach")   # called one time, then the job is done; the others arm again
+ONCE_READS = 2                               # snapshots in a row (one a second) it must be true: not one odd reading
 LIMITS = {"fuel_laps_below": (1, 30), "tyres_worn_above": (20, 95), "gap_behind_below": (0.2, 10),
-          "gap_ahead_below": (0.2, 10)}
+          "gap_ahead_below": (0.2, 10), "tyres_reach": (30, 150)}
 MAX_JOBS = 8
 
 
@@ -28,6 +32,7 @@ class Job:
     cond: str = ""               # for when
     value: float = 0.0
     armed: bool = True           # a condition fires when it becomes true, and again only after it was false
+    held: int = 0                # for ONCE: snapshots in a row it was true
 
     def describe(self) -> str:
         if self.kind == "when":
@@ -48,9 +53,11 @@ def parse(spec: dict, snap: dict) -> Optional[Job]:
                 return None
             return Job(when, spec["topic"], at=(laps + math.floor(n)) if when == "laps" else snap["t"] + 60 * n)
         if when == "when" and spec.get("cond") in CONDITIONS:
-            cond, value = spec["cond"], float(spec.get("value", 0))
+            cond, value = spec["cond"], float(spec.get("value") or 0)
             if cond in LIMITS and not LIMITS[cond][0] <= value <= LIMITS[cond][1]:
                 return None
+            if cond in ONCE and readings(snap) is None:
+                return None                       # no tyre temperatures to watch: refused, not a call that never comes
             return Job("when", cond=cond, value=value)
     except (KeyError, TypeError, ValueError):
         pass
@@ -100,6 +107,22 @@ def report(topic: str, snap: dict, watch, gaps, weather=None) -> str:
     return "You have a penalty." if n else "No penalties."
 
 
+def tyres_due(job: Job, snap: dict, watch) -> Optional[Msg]:
+    """The one-time call the driver asked for: all four tyres in the window, or at the temperature they named, out of the
+    pits. None until then. The engineer's own "tyres are up to temperature" is not said on top of it."""
+    try:
+        r = None if snap["me"].get("in_pits") else readings(snap)
+        text = asked_call(r, job.value if job.cond == "tyres_reach" else None) if r else ""
+        job.held = job.held + 1 if text else 0
+        if job.held < ONCE_READS:
+            return None
+        if job.cond == "tyres_in_window":
+            watch.tyre_window.told()
+        return Msg(text, priority=0, expires=45, kind="job")
+    except (TypeError, ValueError, KeyError, AttributeError, IndexError):    # must never stop the race calls
+        return None
+
+
 def holds(job: Job, snap: dict, watch, gaps) -> bool:
     c, v = job.cond, job.value
     if c == "rain":
@@ -128,6 +151,8 @@ class JobBook:
         self.jobs: list[Job] = []
 
     def add(self, job: Job) -> bool:
+        if job.cond in ONCE and any((j.cond, j.value) == (job.cond, job.value) for j in self.jobs):
+            return True                          # asked twice: still one call
         if len(self.jobs) >= MAX_JOBS:
             return False
         self.jobs.append(job)
@@ -137,13 +162,20 @@ class JobBook:
         self.jobs.clear()
 
     def due(self, snap: Optional[dict], watch, gaps, weather=None) -> list[Msg]:
-        """The jobs whose time has come, as calls (a timed job is done once; a condition rearms when it stops holding).
+        """The jobs whose time has come, as calls (a timed job is done once; a condition rearms when it stops holding,
+        except those in ONCE).
         weather: the service's weather.WeatherLog, for the rain so far and the wetness trend in a weather report."""
         if not snap or watch is None:
             return []
         out, keep = [], []
         for j in self.jobs:
-            if j.kind == "when":
+            if j.cond in ONCE:
+                m = tyres_due(j, snap, watch)
+                if m is None:
+                    keep.append(j)
+                else:
+                    out.append(m)
+            elif j.kind == "when":
                 now = holds(j, snap, watch, gaps)
                 if now and j.armed:
                     out.append(Msg(CONDITION_TEXT[j.cond], priority=0, expires=15, kind="job"))
