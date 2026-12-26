@@ -202,6 +202,12 @@ def facts(svc) -> str:
         tw = ""
     if tw and isinstance(tw, str):
         lines.append(tw)
+    try:
+        changes = svc.setup_log.facts()
+    except Exception:                                  # never let it stop an answer
+        changes = ""
+    if changes and isinstance(changes, str):
+        lines.append(changes)
     sf = getattr(svc, "start_fuel", None)
     if sf is not None:
         try:
@@ -471,6 +477,9 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
         question = strip_wake(question) or question
     if len(question.split()) < 2:
         return None
+    logged = setup_change_answer(svc, question)
+    if logged is not None:
+        return logged
     eng = getattr(svc, "engineer", None)
     hello = greeting_reply(question, getattr(eng, "driver", "") or getattr(getattr(svc, "cfg", None), "driver_name", "") or "",
                            len(getattr(svc, "qa", []) or []))
@@ -496,6 +505,16 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
     return answer(question, facts(svc) + start_fuel_fact(svc, question) + leader_fact(svc, question)
                   + weather_fact(svc, question), client, model,
                   lookup=None if native_tools else (lambda req: tools.run(svc, req)), native_tools=native_tools)
+
+
+def setup_change_answer(svc, question: str) -> Optional[Answer]:
+    """"I changed my wing to six": logged and compared later (setupchange.py), answered here without Claude. None when it is
+    about something else. Never raises: a fault here leaves it to Claude."""
+    try:
+        reply = svc.heard_setup_change(question)
+    except Exception:
+        return None
+    return Answer(reply, question=question) if isinstance(reply, str) and reply else None
 
 
 def pit_answer(svc, question: str) -> Optional[Answer]:
