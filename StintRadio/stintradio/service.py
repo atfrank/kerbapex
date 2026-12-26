@@ -79,6 +79,9 @@ class LiveService:
         self.ffb = FFBWatch()
         self._guide_from: Optional[int] = None     # the lap the corner guide began on
         self.turn_calls_on: Optional[bool] = None  # "stop calling the turns" on the radio: overrides live.turn_calls until restart
+        self.brake_marks_on: Optional[bool] = None # "stop calling the braking points" on the radio: overrides live.brake_marks until restart
+        from .landmarks import Landmarks
+        self.landmarks = Landmarks()               # what the driver brakes by in each corner, named on the radio, per track
         self._said_turn: set = set()               # (lap the corner is on, corner number) already named
         self._race_check = 0.0
         self.said_text: list = []
@@ -225,6 +228,7 @@ class LiveService:
         return g > 0 and self._guide_from is not None and s.lap - self._guide_from < g
 
     TURN_ETA = (3.6, 8.5)       # seconds before a corner's braking point (or 60 m before its apex) the turn number is said
+    MARK_ETA = 6.0              # "Turn one, brake just after the hundred board." is longer: begun no later than this, else the number alone
     FOCUS_ETA = 5.5             # the focus call ("Turn five, brake later.") is made from here in: wait for it, it names the turn
 
     def _turn_step(self, s) -> None:
@@ -250,9 +254,25 @@ class LiveService:
                     continue
                 if ahead / v > self.FOCUS_ETA:
                     continue                              # not yet: the focus call may come first
+            where = self._brake_mark(s, c)
+            if where and ahead / v <= self.MARK_ETA:
+                where = ""                                # too late for the long call: it would run into the braking countdown
+            elif where and not self.quiet(3.0):
+                continue                                  # still in the last corner: wait for the straight while there is time
             self._said_turn.add(key)
-            self._radio(eng.turn_call(c.n))
+            self._radio(eng.turn_call(c.n, where))
         self._said_turn = {k for k in self._said_turn if s.lap <= k[0] <= s.lap + 1}
+
+    def _brake_mark(self, s, c) -> str:
+        """Where the reference brakes for this corner, by what the driver can see (landmarks.py); '' when that is not known."""
+        on = self.brake_marks_on if self.brake_marks_on is not None else getattr(self.cfg, "brake_marks", True)
+        if not on:
+            return ""
+        try:
+            from .landmarks import phrase
+            return phrase(self.landmarks, s.track, c)
+        except Exception:                                 # the turn number is still called
+            return ""
 
     def _driver_name(self) -> str:
         """The first name the engineer uses: live.driver_name, else the player's name from the game (RaceRoom)."""
@@ -522,6 +542,8 @@ class LiveService:
             return
         if ans.command in ("turns_on", "turns_off"):
             self.turn_calls_on = ans.command == "turns_on"
+        elif ans.command in ("marks_on", "marks_off"):
+            self.brake_marks_on = ans.command == "marks_on"
         elif ans.command:
             self.coaching = ans.command == "coaching_on"
             if self.speaker is not None and not self.coaching:
