@@ -1,5 +1,6 @@
 """Features asked for on the radio: built in a sandbox round, merged only when every check passes, then a restart."""
 import json
+import subprocess
 from types import SimpleNamespace
 
 from stintradio import ask, wishes as W
@@ -115,3 +116,99 @@ def test_engineer_knows_its_own_name_and_the_drivers():
     svc.cfg, svc.engineer = LiveSettings(driver_name="Alex", engineer_name="Bono"), Engineer(driver="Alex")
     f = ask.facts(svc)
     assert "the engineer's, is Bono" in f and "The driver's name is Alex." in f
+
+
+# ---- clashes, with real git repositories --------------------------------------------------------------------------------
+
+def _git(cwd, *a):
+    r = subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *a], cwd=cwd, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return r.stdout
+
+
+def _repo(tmp_path):
+    """A checkout with app.py, and a finished build that changed its last line."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q", "-b", "main")
+    _git(repo, "config", "user.name", "t")
+    _git(repo, "config", "user.email", "t@example.com")
+    (repo / "app.py").write_text("one\ntwo\n", encoding="utf-8")
+    (repo / "other.py").write_text("x\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "start")
+    _git(repo, "worktree", "add", "-q", str(tmp_path / "round"), "-b", "improve/r1")
+    (tmp_path / "round" / "app.py").write_text("one\ntwo\nfeature\n", encoding="utf-8")
+    _git(tmp_path / "round", "commit", "-qam", "feature")
+    return repo
+
+
+def _wishes(tmp_path, repo, update=None):
+    said, updates = [], []
+
+    def run(cmd, cwd, timeout=900):
+        if cmd[0] == "git":
+            return W._run(cmd, cwd, timeout)
+        if "update" in cmd:
+            updates.append(cmd)
+            return update() if update else (1, "no")
+        return 0, "ok"
+    (tmp_path / "builds").mkdir(exist_ok=True)
+    return W.Wishes(said.append, run=run, folder=tmp_path, repo=repo, start_thread=False), said, updates
+
+
+def test_a_build_waits_for_files_that_are_being_edited(tmp_path):
+    repo = _repo(tmp_path)
+    (repo / "app.py").write_text("one, half edited\ntwo\n", encoding="utf-8")
+    w, said, _ = _wishes(tmp_path, repo)
+    b = {"want": "a feature", "branch": "improve/r1", "started": 0.0, "result": ""}
+    assert not w.land(b) and b["result"] == W.READY and "being edited" in said[-1]
+    assert not w.land(b) and len(said) == 1                                           # said once
+    assert (repo / "app.py").read_text(encoding="utf-8").startswith("one, half edited")
+    w.ready.append(b)
+    w._save()
+    again, said, _ = _wishes(tmp_path, repo)                                          # StintRadio restarted
+    assert again.resume() is None and [r["branch"] for r in again.ready] == ["improve/r1"]
+    assert again._next() is None and "ready, waiting" in again.status()
+    _git(repo, "checkout", "--", "app.py")                                            # the edit is gone
+    b = again._next()
+    assert b["branch"] == "improve/r1" and again.land(b) and b["result"] == "live"
+    assert "feature" in (repo / "app.py").read_text(encoding="utf-8")
+
+
+def test_edits_in_other_files_do_not_hold_a_build_up(tmp_path):
+    repo = _repo(tmp_path)
+    (repo / "other.py").write_text("edited\n", encoding="utf-8")
+    w, _, updates = _wishes(tmp_path, repo)
+    b = {"want": "a feature", "branch": "improve/r1", "started": 0.0, "result": ""}
+    assert w.land(b) and not updates
+    assert (repo / "other.py").read_text(encoding="utf-8") == "edited\n"
+
+
+def test_overlapping_code_is_brought_up_to_date_and_merged(tmp_path):
+    repo, tree = _repo(tmp_path), tmp_path / "round"
+    (repo / "app.py").write_text("one\ntwo\nanother feature\n", encoding="utf-8")
+    _git(repo, "commit", "-qam", "another")
+
+    def update():                                                                     # what kdev.py round update does
+        subprocess.run(["git", "merge", "main"], cwd=tree, capture_output=True)
+        (tree / "app.py").write_text("one\ntwo\nanother feature\nfeature\n", encoding="utf-8")
+        _git(tree, "commit", "-qam", "both")
+        rep = tmp_path / "ROUND_REPORT.md"
+        rep.write_text("Verdict: all checks passed.", encoding="utf-8")
+        return 0, f"report: {rep}\n"
+    w, _, updates = _wishes(tmp_path, repo, update)
+    b = {"want": "a feature", "branch": "improve/r1", "started": 0.0, "result": ""}
+    assert w.land(b) and len(updates) == 1
+    assert (repo / "app.py").read_text(encoding="utf-8") == "one\ntwo\nanother feature\nfeature\n"
+
+
+def test_an_overlap_that_cannot_be_settled_changes_nothing(tmp_path):
+    repo = _repo(tmp_path)
+    (repo / "app.py").write_text("one\ntwo\nanother feature\n", encoding="utf-8")
+    _git(repo, "commit", "-qam", "another")
+    head = _git(repo, "rev-parse", "HEAD")
+    w, said, _ = _wishes(tmp_path, repo)
+    b = {"want": "a feature", "branch": "improve/r1", "started": 0.0, "result": ""}
+    assert not w.land(b) and "clashes" in said[-1]
+    assert _git(repo, "rev-parse", "HEAD") == head and not _git(repo, "status", "--porcelain").strip()

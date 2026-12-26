@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Features built while you race clash less**: when a finished build overlaps with code that changed meanwhile, it is brought up to date in its own folder and checked again before it goes in; when files it needs are being edited, it waits and goes in later instead of being thrown away.
 - **"Hi Bono" learns your voice**: a push-to-talk question that starts with the name shows how the listener misheard it, and that spelling wakes the engineer from then on (`ears_learned.json`: only those words). A question after a learned spelling is answered only if its transcription has the name; one that is wrong twice is dropped.
 - The Studio tab's replay list has the panel's dark colours; it was light text on white.
 - "Hey Bono, do I have damage?" is answered as a question; short questions after a greeting were taken for a radio check.
