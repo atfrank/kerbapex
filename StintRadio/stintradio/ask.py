@@ -54,6 +54,9 @@ SYSTEM = (
     "LEADER COMPARISON: when the driver asks where they lose time to the leader (sectors, corners), use the LEADER "
     "COMPARISON facts: name the sector that loses the most and by how much, then the corners that lose the most. If "
     "corner by corner is not known, say so in a few words.\n"
+    "BRAKING MARKS: when the driver asks where to brake for a corner, use the BRAKING MARKS facts if the corner is there, and say "
+    "'about' for an estimated board; never name a board or landmark that is not in the facts. You already call these before the "
+    "corners. To set a landmark the driver says 'turn three, brake at the bridge'; to undo it, 'forget the landmark at turn three'.\n"
     "WEATHER: when the driver asks about rain, the forecast or the track getting wetter or drier, use the WEATHER facts: "
     "when the rain started and how long it has lasted (or lasted), the track wetness and which way it is going, and when "
     "it reaches wets or slicks at that rate. If the facts say there is no forecast, say so in a few words; never invent "
@@ -102,10 +105,21 @@ TURNS_ON = re.compile(r"\b(start|resume|turn on|switch on|enable|bring back|keep
                       + r"|^\W*(please\W+)?call(\s+out)?\s+(the\s+)?(turns?|corners?)\b", re.I)
 
 
+_MARKS = r"(?:braking\s+(?:points?|marks?|markers?|boards?)|(?:distance\s+)?boards?|landmarks?)\b"
+_CORNER = re.compile(r"\b(?:turn|corner)\s+(?:\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|\w+teen|twelve|twenty|thirty)\b)", re.I)
+MARKS_OFF = re.compile(r"^\W*(?:please\W+)?(?:stop|no more|turn off|switch off|disable|mute|don'?t|do not)\b.{0,20}?" + _MARKS, re.I)
+MARKS_ON = re.compile(r"^\W*(?:please\W+)?(?:start|resume|turn on|switch on|enable|bring back|call(?:\s+out)?)\b.{0,20}?" + _MARKS, re.I)
+
+
 def parse_command(text: str) -> Optional[str]:
     """"stop coaching" / "start coaching" and the like, recognised here so it works at once and without Claude. The
     first of the two words in the sentence wins ("stop coaching, start the race" is off). "Stop calling the turns" /
     "call out the turn numbers" switch the turn-number calls (turns_off / turns_on)."""
+    if not _CORNER.search(text):                       # "stop calling the braking points"; with a corner it is about that one's landmark
+        if MARKS_OFF.search(text):
+            return "marks_off"
+        if MARKS_ON.search(text):
+            return "marks_on"
     if TURNS_OFF.search(text):
         return "turns_off"
     if TURNS_ON.search(text):
@@ -244,6 +258,13 @@ def facts(svc) -> str:
         hist = getattr(getattr(svc, "engineer", None), "history", None) or {}
         for c in coach.corners:
             lines.append(corner_line(coach, c, hist.get(c.n) or []))
+        try:
+            from .landmarks import facts as mark_facts
+            bm = mark_facts(svc)
+        except Exception:                               # never let it stop an answer
+            bm = ""
+        if bm:
+            lines.append(bm)
     if s is not None:
         extra = []
         if getattr(s, "fuel", -1) >= 0:
@@ -494,11 +515,15 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
     cmd = parse_command(question)
     if cmd:
         say = {"coaching_off": "Corner coaching off.", "coaching_on": "Corner coaching on.",
-               "turns_off": "Copy, no more turn numbers.", "turns_on": "Copy, I'll call the turn numbers."}[cmd]
+               "turns_off": "Copy, no more turn numbers.", "turns_on": "Copy, I'll call the turn numbers.",
+               "marks_off": "Copy, no more braking points.", "marks_on": "Copy, I'll call the braking points."}[cmd]
         return Answer(say, question=question, command=cmd)
     from .setuplab import wants_setup
     if wants_setup(question) and hasattr(svc, "setup_now"):
         return Answer("", question=question, command="setup")
+    mark = landmark_answer(svc, question)
+    if mark:
+        return Answer(mark, question=question)
     pit = pit_answer(svc, question)
     if pit is not None:
         return pit
@@ -511,6 +536,16 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
     return answer(question, facts(svc) + start_fuel_fact(svc, question) + leader_fact(svc, question)
                   + weather_fact(svc, question), client, model,
                   lookup=None if native_tools else (lambda req: tools.run(svc, req)), native_tools=native_tools)
+
+
+def landmark_answer(svc, question: str) -> Optional[str]:
+    """"Turn three, brake at the marshal post", "no boards at turn five", "forget the landmark at turn three": kept per track and
+    confirmed here without Claude (landmarks.py). None when the question is about something else, or on a fault."""
+    try:
+        from . import landmarks
+        return landmarks.answer(svc, question)
+    except Exception:                                   # never let it stop an answer
+        return None
 
 
 def setup_change_answer(svc, question: str) -> Optional[Answer]:

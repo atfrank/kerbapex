@@ -54,6 +54,9 @@ The first laps on a new car and track have no reference. Drive a few clean laps;
   saying: a new best, a lap that changed by 0.4 s or more, a big loss, a habit that is still there.
 - "Nailed it" calls when a corner matches the reference, with what was right.
 - In races: your position and gaps, drivers around you by name, battle calls ("Maria is taking two tenths from you in the chicane").
+- Before each corner its number and where the reference lap brakes ("Turn one, brake just after the hundred board."). The board is
+  worked out from distances, so it may not be there: say "there are no boards at turn one", or name what you see, "turn one, brake
+  at the bridge". It is remembered for that track; "forget the landmark at turn one" undoes it. `live.brake_marks` turns it off.
 - Braking countdowns for the corner you are working on (`live.countdown`: focus, all or off).
 
 **Setup changes.** Tell the engineer what you changed: "I changed my rear wing to six", "I went up two clicks on the wing", "I set the
