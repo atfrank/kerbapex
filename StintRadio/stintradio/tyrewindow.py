@@ -73,6 +73,23 @@ def _deg(x: float) -> str:
     return words(int(round(x)))
 
 
+def asked_call(r: tuple, target: Optional[float] = None) -> str:
+    """The words when the driver asked to be told: all four at or above `target` degrees, or, without one, at or above the
+    bottom of their window. "" while a tyre is still below. A tyre over the window is named, and a window that is not
+    the game's own is said to be a rule of thumb."""
+    temps, wins, game = r
+    if target is not None:
+        return f"As you asked: all four tyres have reached {_deg(target)} degrees." if min(temps) >= target else ""
+    if any(temps[k] < wins[k][0] for k in range(4)):
+        return ""
+    by = "" if game else " by my rule of thumb"
+    hot = [k for k in range(4) if temps[k] > wins[k][1]]
+    if hot:
+        k = max(hot, key=lambda i: temps[i] - wins[i][1])
+        return f"As you asked: tyres are warm{by}, but the {WHEELS[k]} is over the window at {_deg(temps[k])} degrees."
+    return f"As you asked: all four tyres are in the window{by}, {_deg(min(temps))} to {_deg(max(temps))} degrees."
+
+
 @dataclass
 class TyreWindow:
     _armed: bool = False             # the tyres were seen cold, so the call may be made
@@ -88,6 +105,10 @@ class TyreWindow:
     def _reset(self) -> None:
         self._armed = self._said = self._seen = False
         self._warm = self._cool = 0
+
+    def told(self) -> None:
+        """The driver asked for this call and is getting it (jobs.py): not said a second time for this set."""
+        self._said, self._cool = True, 0
 
     def update(self, s: dict) -> list[Msg]:
         r = readings(s)

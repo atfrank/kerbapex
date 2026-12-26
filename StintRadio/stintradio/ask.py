@@ -30,7 +30,9 @@ SYSTEM = (
     '{"when":"laps","n":3,"topic":"tyres"} (report in n laps), {"when":"minutes","n":10,"topic":"fuel"} (report in n '
     "minutes), topics: " + ", ".join(jobs.TOPICS) + '; or {"when":"when","cond":"rain"} (tell me when it happens), '
     'conditions: "rain", "yellow", or with a value: "fuel_laps_below" (laps of fuel), "tyres_worn_above" (percent), '
-    '"gap_behind_below" / "gap_ahead_below" (seconds). If the request fits none of these, say so in reply and use null. '
+    '"gap_behind_below" / "gap_ahead_below" (seconds); one time only: "tyres_in_window" (all four tyres up to temperature, no '
+    'value) or "tyres_reach" (all four at a tread temperature the driver names, value in degrees C, 30 to 150). For '
+    '"tyres_in_window", when the TYRE WINDOW facts call the window a rule of thumb, say that in the reply. If the request fits none of these, say so in reply and use null. '
     "reply then confirms the job in a few words.\n"
     "build: when the driver asks you to DO something you cannot (a new kind of call, alert, analysis, readout or "
     "behaviour) and no job shape fits, or asks a question the facts could never answer because nothing collects that "
