@@ -25,5 +25,8 @@ with the packages (in the installed `licenses` folder).
 FFmpeg (used to capture the microphone and process audio) is a separate program under LGPL/GPL depending on the build;
 it is not modified. See <https://ffmpeg.org/legal.html>.
 
+Kokoro (optional voice, downloaded only when you install it, never shipped with StintRadio) runs as a separate program:
+the Kokoro-82M model (Apache-2.0), kokoro-onnx and ONNX Runtime (MIT), and phonemizer and eSpeak NG (GPL-3.0).
+
 Services used only when you enable them: ElevenLabs (voice) and Anthropic's Claude CLI (questions), under your own
 accounts and their terms.

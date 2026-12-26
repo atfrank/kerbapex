@@ -30,6 +30,9 @@ The panel can be closed at any time: it only talks to StintRadio and never stops
      Advanced system settings > Environment Variables). The key is read only from there; StintRadio never stores it.
    - Put your voice id in `%APPDATA%\StintRadio\settings.json` under `voice.elevenlabs_voice_id`, and set
      `live.voice_engine` to `elevenlabs`.
+   - Or use Kokoro, free and made on your PC: run `python -m stintradio kokoro install` once (about 0.5 GB), then choose
+     `kokoro` as the voice. `live.kokoro_voice` picks the speaker. Try one with
+     `python -m stintradio kokoro say "Box this lap." test.wav bm_george`. Push-to-talk still needs the ElevenLabs key.
    - Without a key the offline Windows voice is used when `voice_engine` is `windows`. If you chose `elevenlabs`
      and it is unavailable, the engineer stays quiet rather than switching to a computer voice.
 4. **Your name:** set `live.driver_name`, or leave it blank to use the name from the game (RaceRoom).

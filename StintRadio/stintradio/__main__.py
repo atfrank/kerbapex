@@ -16,6 +16,9 @@ def main(argv=None) -> int:
     if args and args[0] == "studio":                  # make videos of RaceRoom replays (with the KerbApex overlay and the engineer)
         from .studio import main as studio
         return studio(args[1:])
+    if args and args[0] == "kokoro":                  # install or try the free voice made on this PC
+        from .kokoro_setup import main as kokoro
+        return kokoro(args[1:])
     if args and args[0] == "overlay":                 # the window over the game; the server must already be running
         from .overlay_window import main as overlay
         return overlay(args[1:])

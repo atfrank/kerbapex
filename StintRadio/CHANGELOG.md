@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The engineer has a name** (`live.engineer_name`, blank by default): it knows it as its own and does not call you by it. `live.driver_name` is yours.
+- **Kokoro, a free voice made on this PC** (`voice_engine` or `radio_engine` `kokoro`; `kokoro_setup.py`, `kokoro_server.py`): `python -m stintradio kokoro install` puts it in an environment of its own in the data folder (about 0.5 GB). It speaks the countdowns and the engineer's sentences with no account and nothing sent anywhere. `live.kokoro_voice`, `kokoro_speed` and `kokoro_threads` set how. Push-to-talk questions are still transcribed by ElevenLabs.
 - **A new setup after practice or qualifying** (LMU, `live.setup_after_runs`, on by default; `setuplab.py`): each lap's tyre tread temperatures, pressures, brake temperatures and fuel and virtual-energy use are collected; when the run ends (the session changes, or 45 seconds out of the car) or you say "update my setup", Claude proposes a few small changes, checked here (adjustable settings only, at most two clicks, at most four changes, mirrored in a symmetric setup), written to a new file beside yours (`<name>-SR1.svm`, yours is not touched) and said on the radio. Load it in the garage.
 - **Ask about the car**: damage, punctures, lost parts, overheating, tyre compound, temperatures and pressures, brake temperatures, virtual energy and the battery (LMU) are in the engineer's facts.
 

@@ -102,6 +102,16 @@ def test_answer_carries_a_build_request():
 
 
 def test_greeting_is_answered_without_claude():
-    assert ask.greeting_reply("Hi Bono.", "Bono") == "Loud and clear, Bono."
+    assert ask.greeting_reply("Hi Bono.", "Alex") == "Loud and clear, Alex."          # Bono is the engineer
     assert ask.greeting_reply("radio check", "") == "Loud and clear."
     assert ask.greeting_reply("Hi, how much fuel do I have left for the rest of the race?", "Bono") is None
+
+
+def test_engineer_knows_its_own_name_and_the_drivers():
+    from stintradio.config import LiveSettings
+    from stintradio.engineer import Engineer
+    from stintradio.service import LiveService
+    svc = LiveService("")
+    svc.cfg, svc.engineer = LiveSettings(driver_name="Alex", engineer_name="Bono"), Engineer(driver="Alex")
+    f = ask.facts(svc)
+    assert "the engineer's, is Bono" in f and "The driver's name is Alex." in f

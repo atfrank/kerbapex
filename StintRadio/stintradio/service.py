@@ -145,12 +145,12 @@ class LiveService:
         if self.speaker is None:
             boost = getattr(c, "voice_boost_db", 12.0)
             folder = None
-            self._chatterbox = self._make_chatterbox()
-            if self._chatterbox is not None:                  # one voice: the cues are Chatterbox too
+            self._chatterbox = self._make_local()
+            if self._chatterbox is not None:                  # one voice: the cues are made on this PC too
                 try:
-                    folder = voice.make_clips_chatterbox(self._chatterbox, boost)
+                    folder = voice.make_clips_local(self._chatterbox, boost)
                 except Exception as e:
-                    self.error = f"Chatterbox cues unavailable, using the cached ones: {str(e)[:160]}"
+                    self.error = f"{self._chatterbox.name} cues unavailable: {str(e)[:160]}"
             if folder is None and getattr(c, "voice_engine", "windows") == "elevenlabs" and self.commentary_cfg is not None:
                 try:
                     folder = voice.make_clips_elevenlabs(self.commentary_cfg, boost)
@@ -158,8 +158,8 @@ class LiveService:
                     folder = voice.cached_eleven(boost, self.commentary_cfg.elevenlabs_voice_id)
                     self.error = (f"ElevenLabs voice unavailable, using the cached clone clips: {str(e)[:140]}" if folder
                                   else f"ElevenLabs voice unavailable, cues are silent: {str(e)[:140]}")
-            if folder is None and getattr(c, "voice_engine", "windows") == "elevenlabs":
-                folder = voice.silent_folder()            # never a computer voice when the clone was asked for
+            if folder is None and getattr(c, "voice_engine", "windows") in ("elevenlabs", "kokoro"):
+                folder = voice.silent_folder()            # never the Windows voice when another one was asked for
             folder = folder or voice.make_clips(c.voice_rate, boost)
             from .ducking import Ducker
             self.ducker = Ducker(float(getattr(c, "duck_game_db", 0.0)), data_dir() / "duck_state.json")
@@ -172,23 +172,31 @@ class LiveService:
             self.engineer = Engineer(driver=self._driver_name(), settle=int(getattr(c, "coach_laps", 5)), plan_mode=bool(getattr(c, "lap_plan", True)))
             self.watch = RaceWatch(getattr(c, "talk", "normal"))
             engine = self._radio_engine()
-            cb = (self._chatterbox or self._make_chatterbox()) if engine == "chatterbox" else None
+            cb = (self._chatterbox or self._make_local()) if engine in ("chatterbox", "kokoro") else None
             self.radio = Radio(engine, self.commentary_cfg, getattr(c, "engineer_model", "eleven_flash_v2_5"),
                                getattr(c, "radio_effect", True), c.voice_rate, chatterbox=cb,
                                natural=bool(getattr(c, "natural_pacing", True)))
             self.radio.driver = self._driver_name()
+            if engine == "kokoro":
+                cb.warm()
         else:
             self.engineer = self.radio = self.watch = None
 
     def _radio_engine(self) -> str:
         return getattr(self.cfg, "radio_engine", "") or getattr(self.cfg, "voice_engine", "windows")
 
-    def _make_chatterbox(self):
-        """The Chatterbox worker handle when the radio engine is chatterbox (its reference voice: live.chatterbox_voice, else
-        made from the ElevenLabs countdown clips that already exist)."""
+    def _make_local(self):
+        """The worker of a voice made on this PC, if one was chosen: Kokoro, or Chatterbox (its reference voice: live.chatterbox_voice,
+        else made from the ElevenLabs countdown clips that already exist)."""
         c = self.cfg
-        if self._radio_engine() != "chatterbox":
-            return None
+        engine = self._radio_engine()
+        if engine != "chatterbox":
+            if "kokoro" not in (engine, getattr(c, "voice_engine", "")):
+                return None
+            from .radio import KokoroVoice
+            if self._chatterbox is not None:
+                self._chatterbox.close()
+            return KokoroVoice(c.kokoro_voice, c.kokoro_speed, c.kokoro_threads)
         from .radio import ChatterboxVoice, reference_clip
         from . import voice
         ref = Path(c.chatterbox_voice) if getattr(c, "chatterbox_voice", "") else None
@@ -486,8 +494,8 @@ class LiveService:
             self.ptt = None
         self.stop_flag = True
         self.status = "stopped"
-        if self.radio is not None and self.radio.chatterbox is not None:
-            self.radio.chatterbox.close()
+        for v in {self._chatterbox, self.radio.chatterbox if self.radio is not None else None} - {None}:
+            v.close()
         if self.recorder is not None:
             self.recorder.close()
         if self.ducker is not None:

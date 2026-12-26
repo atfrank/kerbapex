@@ -234,6 +234,9 @@ def facts(svc) -> str:
         lines.append(f"Force feedback: verdict {st['verdict'].replace('_', ' ')}, clipping {st['clipping_percent']} percent "
                      f"of the time, strongest forces {st['strongest_percent']} percent of full scale.")
     eng = svc.engineer
+    me = (getattr(getattr(svc, "cfg", None), "engineer_name", "") or "").strip()
+    if me:
+        lines.append(f"Your own name, the engineer's, is {me}; never call the driver that.")
     if eng is not None and getattr(eng, "driver", ""):
         lines.append(f"The driver's name is {eng.driver}.")
     mem = getattr(svc, "memory", None)

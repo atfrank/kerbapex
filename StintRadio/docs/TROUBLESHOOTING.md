@@ -6,6 +6,7 @@ First look: the dashboard at <http://127.0.0.1:6420/> and the log at `%APPDATA%\
 |---|---|
 | Coach status stays **waiting** | The game's live data is not there. RaceRoom: be on track (not in the menu). Le Mans Ultimate: turn **Enable Plugins** on and restart the game. |
 | **Nothing is said** | No reference lap yet (drive a few clean laps); or `live.voice_engine` is `elevenlabs` and the key is missing, which keeps the engineer silent on purpose. Check `ELEVENLABS_API_KEY` and the log. Restart StintRadio after setting it. |
+| **Nothing is said with Kokoro** | It is not installed: run `python -m stintradio kokoro install`, then restart StintRadio. |
 | **A different voice** than your clone | The settings file was not read (look for "settings.json could not be read" in the log), so defaults were used. Fix the JSON, delete the `eleven_*` folders in `%APPDATA%\StintRadio\live_voice`, restart. |
 | **A computer voice** speaks | Only when `voice_engine` is `windows`. Set it to `elevenlabs` in `settings.json` and restart. |
 | Spoken questions do nothing | Turn on `live.ptt`; check the button name and the microphone (`live.ptt_mic`). Free-form answers need the Claude CLI signed in; otherwise built-in answers are used. |

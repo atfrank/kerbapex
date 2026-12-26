@@ -11,6 +11,7 @@ common = dict(
     excludes=["pytest"],
 )
 datas = [("../stintradio/web", "stintradio/web"),
+         ("../stintradio/kokoro_server.py", "stintradio"),      # run by Kokoro's own Python, not imported
          ("../assets", "assets"),
          ("../plugin", "plugin"),
          ("../docs", "docs"),

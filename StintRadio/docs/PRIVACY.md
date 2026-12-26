@@ -12,6 +12,8 @@ clips, logs. Delete the folder to remove everything.
 | ElevenLabs | `voice_engine` or `radio_engine` is `elevenlabs` | The text of each sentence to be spoken (once per sentence; clips are cached). Uses your own key from `ELEVENLABS_API_KEY`, under your ElevenLabs terms. |
 | Claude (Anthropic) CLI | Spoken free-form questions (`live.ask_tools`) | Your transcribed question and the relevant session facts or query results, via the Claude CLI you are signed in to, under your Anthropic terms. |
 
+The Kokoro voice runs on your PC and sends nothing. Installing it downloads its packages from PyPI and its model from GitHub.
+
 The dashboards are served only to this PC, unless you set `live.lan`; then the read-only `/race` page is reachable by
 devices on your network. It contains no personal data beyond driver names the game reports.
 

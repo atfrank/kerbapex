@@ -124,52 +124,100 @@ class ChatterboxVoice:
         self._replies: "queue.Queue[dict]" = queue.Queue()
         self._n = 0
 
-    def _start(self) -> None:
+    name = "Chatterbox"
+
+    @property
+    def tag(self) -> str:
+        """What makes this voice sound as it does, for the cache of its clips."""
+        return f"chatterbox_{self.voice.stem if self.voice else 'default'}"
+
+    def _command(self) -> tuple[list, dict]:
+        """The worker's command line and environment."""
         py = chatterbox_python()
         if py is None:
             raise OSError("LMU Director's Chatterbox runtime was not found")
         root = py.parents[2]
         env = dict(os.environ, HF_HOME=str(root / "hf-cache"), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
                    PYTHONIOENCODING="utf-8")
+        return [str(py), str(Path(__file__).with_name("chatterbox_server.py")), self.device, str(self.threads)], env
+
+    def _job(self, text: str, exaggeration: float) -> dict:
+        return {"text": text, "voice": str(self.voice) if self.voice else None, "exaggeration": exaggeration}
+
+    def _start(self) -> None:
+        cmd, env = self._command()
         low = 0x00004000 if sys.platform == "win32" else 0           # BELOW_NORMAL_PRIORITY_CLASS
-        self.proc = subprocess.Popen([str(py), str(Path(__file__).with_name("chatterbox_server.py")), self.device,
-                                      str(self.threads)], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.proc = subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
                                      creationflags=FLAGS | low)
         self._replies = queue.Queue()
         threading.Thread(target=self._read, args=(self.proc, self._replies), daemon=True).start()
         first = self._replies.get(timeout=self.timeout * 2)
         if not first.get("ready"):
-            raise RuntimeError("Chatterbox did not start")
+            raise RuntimeError(f"{self.name} did not start: {first.get('error', '')}")
 
-    @staticmethod
-    def _read(proc, replies) -> None:
+    def _read(self, proc, replies) -> None:
         for line in proc.stdout:                    # progress text shares the stream; answers start with @@
             if line.startswith("@@"):
                 try:
                     replies.put(json.loads(line[2:]))
                 except ValueError:
                     pass
-        replies.put({"ok": False, "error": "Chatterbox stopped"})
+        replies.put({"ok": False, "error": f"{self.name} stopped"})
 
     def speak(self, text: str, out: Path, exaggeration: float = 0.5) -> None:
         with self.lock:
             if self.proc is None or self.proc.poll() is not None:
                 self._start()
             self._n += 1
-            job = {"id": self._n, "text": text, "out": str(out), "voice": str(self.voice) if self.voice else None,
-                   "exaggeration": exaggeration}
+            job = {"id": self._n, "out": str(out), **self._job(text, exaggeration)}
             self.proc.stdin.write(json.dumps(job) + "\n")
             self.proc.stdin.flush()
             r = self._replies.get(timeout=self.timeout)
             if not r.get("ok"):
-                raise RuntimeError(r.get("error", "Chatterbox failed"))
+                raise RuntimeError(r.get("error", f"{self.name} failed"))
             self.last_secs = r.get("secs", 0.0)
 
     def close(self) -> None:
         if self.proc is not None and self.proc.poll() is None:
             self.proc.kill()
         self.proc = None
+
+
+class KokoroVoice(ChatterboxVoice):
+    """Kokoro (free, on this PC): a small model with ready-made voices, no cloning. The same kind of worker process as
+    Chatterbox, from the environment `python -m stintradio kokoro install` makes."""
+    name = "Kokoro"
+
+    def __init__(self, voice: str = "bm_george", speed: float = 1.1, threads: int = 4, timeout: float = 30.0):
+        super().__init__(None, threads, timeout=timeout)
+        self.voice, self.speed = voice, min(2.0, max(0.5, speed))          # the range the model takes
+
+    @property
+    def tag(self) -> str:
+        return f"kokoro_{self.voice}_{self.speed:g}"
+
+    def _command(self) -> tuple[list, dict]:
+        from . import kokoro_setup as K
+        if not K.installed():
+            raise OSError("Kokoro is not installed (python -m stintradio kokoro install)")
+        # -I: this folder's own modules (config, voice, ...) must not stand in for the packages Kokoro imports
+        return [str(K.python()), "-I", "-X", "utf8", str(Path(__file__).with_name("kokoro_server.py")),
+                str(K.root() / K.MODEL), str(K.root() / K.VOICES), str(self.threads)], dict(os.environ)
+
+    def _job(self, text: str, exaggeration: float) -> dict:
+        return {"text": text, "voice": self.voice, "speed": self.speed}
+
+    def warm(self) -> None:
+        """Load the model in the background now, so the first sentence does not wait for it."""
+        def work():
+            try:
+                with self.lock:
+                    if self.proc is None or self.proc.poll() is not None:
+                        self._start()
+            except Exception:                        # the first sentence tries again and reports what is wrong
+                pass
+        threading.Thread(target=work, daemon=True).start()
 
 
 class Radio:
@@ -181,13 +229,15 @@ class Radio:
         self._eleven_off_until = 0.0                              # after a refusal for credits, ElevenLabs is not asked again for a while
         self.engine, self.cfg, self.model, self.effect, self.rate = engine, commentary_cfg, model, effect, rate
         self.post, self.run = post, run
-        self.chatterbox = chatterbox
+        self.chatterbox = chatterbox                              # the voice made on this PC: ChatterboxVoice or KokoroVoice
         self.errors: list[str] = []
         self.pacing_error = ""                                    # why natural pacing was switched off (falls back to plain joins)
 
     def path_for(self, text: str) -> Path:
         if self.engine == "chatterbox":
             voice = "chatterbox" + (self.chatterbox.voice.name if self.chatterbox and self.chatterbox.voice else "")
+        elif self.engine == "kokoro":
+            voice = self.chatterbox.tag if self.chatterbox else "kokoro"
         else:
             voice = self.cfg.elevenlabs_voice_id if self.engine == "elevenlabs" and self.cfg else f"windows{self.rate}"
         paced = "|paced" if self.natural and self.engine == "elevenlabs" else ""     # only ElevenLabs clips are joined
@@ -202,7 +252,7 @@ class Radio:
         out.parent.mkdir(parents=True, exist_ok=True)
         raw = out.with_suffix(".raw")
         try:
-            if self.engine == "chatterbox":
+            if self.engine in ("chatterbox", "kokoro"):
                 if self.chatterbox is None:
                     return None
                 try:

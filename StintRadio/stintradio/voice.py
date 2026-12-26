@@ -105,11 +105,10 @@ def silent_folder() -> Path:
     return d
 
 
-def make_clips_chatterbox(cb, boost: float = 12.0, run=subprocess.run) -> Path:
-    """The same phrases spoken by Chatterbox (`radio.ChatterboxVoice`, free, on this PC), made once and cached per reference
+def make_clips_local(cb, boost: float = 12.0, run=subprocess.run) -> Path:
+    """The same phrases spoken by a voice made on this PC (`radio.ChatterboxVoice` or `radio.KokoroVoice`), made once and cached per
     voice, so the cues and the engineer's sentences are one voice."""
-    tag = cb.voice.stem if cb.voice else "default"
-    d = data_dir() / "live_voice" / f"chatterbox_{tag}_boost{boost:g}"
+    d = data_dir() / "live_voice" / f"{cb.tag}_boost{boost:g}"
     d.mkdir(parents=True, exist_ok=True)
     for k, text in phrases(6).items():
         if (d / f"{k}.wav").is_file():

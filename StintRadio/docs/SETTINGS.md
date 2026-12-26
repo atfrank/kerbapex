@@ -7,16 +7,20 @@ Generated from `stintradio/config.py` by `packaging/gen_settings_doc.py`. Settin
 | Option | Default | Meaning |
 |---|---|---|
 | `game` | `auto` | auto (whichever installed sim is running) / raceroom / lmu / demo / the id of any sim adapter you added |
+| `replay_session` | `""` | game "replay": the recorded session (sessions\*.sqlite) the engineer replays while a game replay plays (used by Studio) |
+| `learn` | `True` | False: nothing this run sees is saved (laps, corner history, memory); used for video runs |
 | `game_dir` | `""` | Le Mans Ultimate install folder; blank = find it in the Steam libraries |
 | `reference` | `leader` | leader: in races, the time to beat is the fastest lap anyone has set (RaceRoom), or the fastest recorded lap of your class leader (LMU) / best: always your own best lap (or a Coach Dave lap) |
 | `style` | `engineer` | engineer: race-engineer radio (lap debrief, one focus corner, race gaps), on the straights only / countdown: a countdown before every braking point |
 | `countdown` | `focus` | engineer style: focus (only the corner to work on) / all / off |
 | `talk` | `normal` | how much the engineer says unprompted: quiet (urgent calls only) / normal / chatty |
+| `lap_plan` | `True` | engineer style: the coaching comes once at the start of each lap ("Alex, for the upcoming lap, try ..."), not corner by corner |
 | `corner_guide` | `3` | engineer style: name and describe every corner before it ("Turn three, fast right.") for this many laps once a reference lap exists, for a driver who does not know the track yet; 0 = off |
 | `turn_calls` | `True` | engineer style: say the turn number before every corner ("Turn one."), numbered as in the reference lap's corner map; also on/off by radio ("stop calling the turns") |
 | `briefing` | `True` | engineer style: before each session (practice, qualifying, race) a short briefing from your earlier runs here: the lap to beat and the corners to work on, said as advice for laps not yet driven |
 | `coach_laps` | `5` | engineer style: full coaching for this many laps, then only what is needed (a lap time that changed, a big loss, a habit still there) plus a call when a corner is nailed |
 | `driver_name` | `""` | what the engineer calls you ("Alex, try to brake a bit later"); blank = your name in the game (RaceRoom) |
+| `engineer_name` | `""` | what you call the engineer; it knows this as its own name, never as yours |
 | `throttle_cue` | `focus` | "throttle" where the reference gets back on the power: focus (the corner to work on and the guide laps) / all / off |
 | `ffb_profile` | `""` | the RaceRoom wheel profile (ControlSet\\NAME.rcs) whose FFB Strength may be changed; blank = the only profile with a real FFB device |
 | `record` | `True` | RaceRoom: write the whole live data stream to a session file (%APPDATA%\StintRadio\sessions) |
@@ -28,21 +32,30 @@ Generated from `stintradio/config.py` by `packaging/gen_settings_doc.py`. Settin
 | `ptt_mode` | `toggle` | toggle: press once to start asking, press again to stop (hands stay on the wheel) / hold |
 | `ptt_max_s` | `12.0` | toggle mode stops by itself after this many seconds |
 | `ptt_beep` | `True` | a short tone when recording starts (high) and stops (low) |
+| `build_requests` | `True` | ask for something the engineer cannot do and it is built (sandboxed round), merged if its checks pass, and StintRadio restarts at once with it (wishes.py) |
+| `setup_after_runs` | `True` | LMU: after practice or qualifying (or "update my setup" on the radio), a new setup file next to yours with a few changes from the run's data (setuplab.py); nothing is sent to the game |
+| `pit_menu_write` | `False` | LMU: a pit plan said on the radio is set in the game's pit menu (its REST API, the requests the game's own UI makes) and read back; off: the engineer only says the plan back |
+| `audio_out` | `""` | where the engineer is heard: part of a sound output's name ("G325"); blank = the Windows default |
 | `ptt_mic` | `""` | microphone name as Windows lists it; blank = the first one found |
 | `ptt_language` | `""` | spoken language code for the question (en, nl); blank = detect |
 | `radio_effect` | `True` | team-radio sound on the engineer's calls |
+| `natural_pacing` | `True` | the engineer's cached phrases joined with trimmed silence and short natural pauses (after the name, between sentences) instead of butted together |
 | `engineer_model` | `eleven_multilingual_v2` | ElevenLabs model for the engineer's sentences (truest to a cloned voice) |
 | `voice` | `True` | say "brake in four, three, two, one, brake, second gear" before each braking point |
 | `countdown_from` | `4` | seconds before the reference's braking point the countdown starts (1..6) |
 | `speak_gear` | `True` | after "brake", the gear the reference lap used in the corner |
 | `short_shift` | `True` | "short shift" where the reference changes up early out of a corner |
-| `voice_engine` | `windows` | windows (offline) / elevenlabs (voice.elevenlabs_voice_id; phrases are made once with ELEVENLABS_API_KEY and cached) |
+| `voice_engine` | `windows` | windows (offline) / kokoro (free, on this PC; install it once with python -m stintradio kokoro install) / elevenlabs (voice.elevenlabs_voice_id; phrases are made once with ELEVENLABS_API_KEY and cached) |
 | `lan` | `False` | let other devices on the home network (a laptop) open the read-only race page /race |
-| `radio_engine` | `""` | voice for the engineer's sentences: chatterbox (free, on this PC, cloned from your countdown words) / elevenlabs / windows; blank = the same as voice_engine |
+| `radio_engine` | `""` | voice for the engineer's sentences: kokoro / chatterbox (free, on this PC, cloned from your countdown words) / elevenlabs / windows; blank = the same as voice_engine |
 | `chatterbox_voice` | `""` | a reference WAV of your voice for Chatterbox; blank = made from the countdown clips |
 | `chatterbox_threads` | `4` | CPU threads Chatterbox may use (low, so the game keeps its frames) |
+| `kokoro_voice` | `bm_george` | Kokoro's voice: British men bm_george, bm_fable, bm_lewis, bm_daniel; British women bf_emma, bf_isabella, bf_alice, bf_lily; American ones start with am_ and af_ |
+| `kokoro_speed` | `1.1` | how fast Kokoro talks (0.5..2) |
+| `kokoro_threads` | `4` | CPU threads Kokoro may use |
 | `voice_rate` | `3` | Windows voice speed (-10..10) |
 | `voice_boost_db` | `12.0` | how much the cues are compressed and lifted (louder over the engine; 0 = as spoken) |
+| `duck_game_db` | `9.0` | how far the game's own volume is turned down while the engineer speaks (0 = never) |
 | `voice_drive_db` | `6.0` | a second stage on every cue: hard compression and soft clipping (about 5 dB louder; 0 = off) |
 | `countdown_variety` | `True` | vary the countdowns (full, short, just "brake") and the reminders instead of the same every lap |
 

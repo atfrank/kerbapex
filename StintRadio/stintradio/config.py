@@ -49,7 +49,7 @@ class LiveSettings(BaseModel):
                                        # straights only | countdown: a countdown before every braking point
     countdown: str = "focus"           # engineer style: focus (only the corner to work on) | all | off
     talk: str = "normal"               # how much the engineer says unprompted: quiet (urgent calls only) | normal | chatty
-    lap_plan: bool = True              # engineer style: the coaching comes once at the start of each lap ("Aaron, for the upcoming lap, try ..."), not corner by corner
+    lap_plan: bool = True              # engineer style: the coaching comes once at the start of each lap ("Alex, for the upcoming lap, try ..."), not corner by corner
     corner_guide: int = 3              # engineer style: name and describe every corner before it ("Turn three, fast right.") for this many laps
                                        # once a reference lap exists, for a driver who does not know the track yet; 0 = off
     turn_calls: bool = True            # engineer style: say the turn number before every corner ("Turn one."), numbered as in
@@ -59,6 +59,7 @@ class LiveSettings(BaseModel):
     coach_laps: int = 5                # engineer style: full coaching for this many laps, then only what is needed (a lap time
                                        # that changed, a big loss, a habit still there) plus a call when a corner is nailed
     driver_name: str = ""            # what the engineer calls you ("Alex, try to brake a bit later"); blank = your name in the game (RaceRoom)
+    engineer_name: str = ""          # what you call the engineer; it knows this as its own name, never as yours
     throttle_cue: str = "focus"       # "throttle" where the reference gets back on the power: focus (the corner to work on and the
                                        # guide laps) | all | off
     ffb_profile: str = ""            # the RaceRoom wheel profile (ControlSet\\NAME.rcs) whose FFB Strength may be changed;
@@ -89,13 +90,18 @@ class LiveSettings(BaseModel):
     countdown_from: int = 4            # seconds before the reference's braking point the countdown starts (1..6)
     speak_gear: bool = True            # after "brake", the gear the reference lap used in the corner
     short_shift: bool = True           # "short shift" where the reference changes up early out of a corner
-    voice_engine: str = "windows"      # windows (offline) | elevenlabs (voice.elevenlabs_voice_id; phrases are made once
-                                       # with ELEVENLABS_API_KEY and cached)
+    voice_engine: str = "windows"      # windows (offline) | kokoro (free, on this PC; install it once with
+                                       # python -m stintradio kokoro install) | elevenlabs (voice.elevenlabs_voice_id;
+                                       # phrases are made once with ELEVENLABS_API_KEY and cached)
     lan: bool = False                  # let other devices on the home network (a laptop) open the read-only race page /race
-    radio_engine: str = ""             # voice for the engineer's sentences: chatterbox (free, on this PC, cloned from your
+    radio_engine: str = ""             # voice for the engineer's sentences: kokoro | chatterbox (free, on this PC, cloned from your
                                        # countdown words) | elevenlabs | windows; blank = the same as voice_engine
     chatterbox_voice: str = ""         # a reference WAV of your voice for Chatterbox; blank = made from the countdown clips
     chatterbox_threads: int = 4        # CPU threads Chatterbox may use (low, so the game keeps its frames)
+    kokoro_voice: str = "bm_george"    # Kokoro's voice: British men bm_george, bm_fable, bm_lewis, bm_daniel; British women
+                                       # bf_emma, bf_isabella, bf_alice, bf_lily; American ones start with am_ and af_
+    kokoro_speed: float = 1.1          # how fast Kokoro talks (0.5..2)
+    kokoro_threads: int = 4            # CPU threads Kokoro may use
     voice_rate: int = 3                # Windows voice speed (-10..10)
     voice_boost_db: float = 12.0       # how much the cues are compressed and lifted (louder over the engine; 0 = as spoken)
     duck_game_db: float = 9.0          # how far the game's own volume is turned down while the engineer speaks (0 = never)
