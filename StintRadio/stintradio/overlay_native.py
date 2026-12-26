@@ -17,8 +17,8 @@ from ctypes import byref, wintypes
 
 from . import overlay_scene as sc
 from .overlay_gdip import Canvas
-from .overlay_window import (GAMES, GRIP, HWND_TOPMOST, SWP_NOACTIVATE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-                             WS_EX_TRANSPARENT, GWL_EXSTYLE, Hotkeys, Win, clamp_size, default_geom, geom_for, next_shape, parse_size, rect_for, scaled)
+from .overlay_window import (GRIP, HWND_TOPMOST, SWP_NOACTIVATE, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+                             WS_EX_TRANSPARENT, GWL_EXSTYLE, Hotkeys, Win, clamp_size, default_geom, geom_for, next_shape, parse_size, rect_for, scaled, game_exes)
 
 ALWAYS = os.environ.get("KERBAPEX_OVERLAY_ALWAYS") == "1"       # on top of every window, not only while the game is in front
 WS_POPUP = 0x80000000
@@ -286,7 +286,7 @@ def run(a) -> int:
         render_png(a.png, feed.call("/api/race"), feed.call("/api/track"), feed.call("/api/overlay"), size)
         print(f"overlay: one frame drawn to {a.png}")
         return 0
-    exe_name = GAMES.get(a.game, a.game)
+    exe_names = game_exes(a.game)
     default = default_geom(a.corner, size, a.margin)
     saved = {} if a.reset else (feed.call("/api/overlay") or {})
     lay = Layout(saved.get("geom") or default, default, saved.get("brand", True), saved.get("theme", "light"), saved.get("border", False))
@@ -294,7 +294,7 @@ def run(a) -> int:
     keys = Hotkeys(win)
     window = NativeWindow(1.0 if a.opacity is None else a.opacity)
     canvas = None
-    print(f"overlay (native): over {exe_name}; Ctrl+Alt+O to move/resize, Ctrl+Alt+S shape, Ctrl+Alt+=/- size, Ctrl+Alt+B border")
+    print(f"overlay (native): over {' or '.join(exe_names)}; Ctrl+Alt+O to move/resize, Ctrl+Alt+S shape, Ctrl+Alt+=/- size, Ctrl+Alt+B border")
     feed.send({"quit": False, "edit": False, "ping": True})
     feed.start()
     game, game_at, last_frame, shown_frame, game_pid = None, 0.0, time.monotonic(), None, 0
@@ -320,7 +320,7 @@ def run(a) -> int:
                 if isinstance(op, (int, float)) and not isinstance(op, bool) and window.set_opacity(float(op)):
                     shown_frame = None
             if now - game_at > 0.5:                  # the game window moves rarely: look every half second
-                g, rect = win.game_window(exe_name)
+                g, rect = win.game_window(exe_names)
                 game, game_at = (rect if g is not None else None), now
                 game_pid = win.pid(g) if g is not None else 0
             # Only on top while the game is the window in front (alt-tab to a browser and the overlay stays behind it, as the

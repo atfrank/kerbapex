@@ -192,10 +192,23 @@ class KokoroVoice(ChatterboxVoice):
     def __init__(self, voice: str = "bm_george", speed: float = 1.1, threads: int = 4, timeout: float = 30.0):
         super().__init__(None, threads, timeout=timeout)
         self.voice, self.speed = voice, min(2.0, max(0.5, speed))          # the range the model takes
+        self.styling = threading.Lock()                                    # one sentence's style at a time
+        self._style: dict = {}
 
     @property
     def tag(self) -> str:
         return f"kokoro_{self.voice}_{self.speed:g}"
+
+    UP = ("am_fenrir:0.35", 1.12)                                  # livelier: a brighter voice mixed in, and quicker
+    TAKES = (("am_fenrir:0.35", 1.06), ("bm_fable:0.35", 1.0))     # the other takes of each countdown word
+
+    def _styled(self, blend: str, faster: float) -> dict:
+        return {"voice": f"{self.voice}+{blend}" if blend else self.voice, "speed": round(min(2.0, self.speed * faster), 3)}
+
+    def speak(self, text: str, out: Path, exaggeration: float = 0.5, mood: str = "", take: int = 0) -> None:
+        with self.styling:
+            self._style = self._styled(*self.TAKES[take - 1]) if take else self._styled(*self.UP) if mood == "up" else self._styled("", 1.0)
+            super().speak(text, out, exaggeration)
 
     def _command(self) -> tuple[list, dict]:
         from . import kokoro_setup as K
@@ -206,7 +219,7 @@ class KokoroVoice(ChatterboxVoice):
                 str(K.root() / K.MODEL), str(K.root() / K.VOICES), str(self.threads)], dict(os.environ)
 
     def _job(self, text: str, exaggeration: float) -> dict:
-        return {"text": text, "voice": self.voice, "speed": self.speed}
+        return {"text": text, **self._style}
 
     def warm(self) -> None:
         """Load the model in the background now, so the first sentence does not wait for it."""
@@ -233,20 +246,20 @@ class Radio:
         self.errors: list[str] = []
         self.pacing_error = ""                                    # why natural pacing was switched off (falls back to plain joins)
 
-    def path_for(self, text: str) -> Path:
+    def path_for(self, text: str, mood: str = "") -> Path:
         if self.engine == "chatterbox":
             voice = "chatterbox" + (self.chatterbox.voice.name if self.chatterbox and self.chatterbox.voice else "")
         elif self.engine == "kokoro":
-            voice = self.chatterbox.tag if self.chatterbox else "kokoro"
+            voice = (self.chatterbox.tag if self.chatterbox else "kokoro") + (f"|{mood}" if mood else "")
         else:
             voice = self.cfg.elevenlabs_voice_id if self.engine == "elevenlabs" and self.cfg else f"windows{self.rate}"
         paced = "|paced" if self.natural and self.engine == "elevenlabs" else ""     # only ElevenLabs clips are joined
         h = hashlib.sha1(f"{voice}|{self.model}|{self.effect}{paced}|{text}".encode()).hexdigest()[:16]
         return radio_dir() / f"{h}.wav"
 
-    def make(self, text: str) -> Optional[Path]:
+    def make(self, text: str, mood: str = "") -> Optional[Path]:
         """The radio clip for `text` (made now, or from the cache). None if no voice could make it."""
-        out = self.path_for(text)
+        out = self.path_for(text, mood)
         if out.is_file():
             return out
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -257,7 +270,7 @@ class Radio:
                     return None
                 try:
                     wav = raw.with_suffix(".cb.wav")
-                    self.chatterbox.speak(text, wav)
+                    self.chatterbox.speak(text, wav, **({"mood": mood} if mood and self.engine == "kokoro" else {}))
                     wav.replace(raw)
                 except Exception as e:                   # free voice only: no paid or generic fallback
                     self.errors.append(str(e)[:200])
@@ -347,10 +360,11 @@ class Radio:
                  check=True, capture_output=True, creationflags=FLAGS)
         raw.with_suffix(".wav").replace(raw)
 
-    def submit(self, text: str, done: Callable[[Path], None], failed: Optional[Callable[[], None]] = None) -> None:
+    def submit(self, text: str, done: Callable[[Path], None], failed: Optional[Callable[[], None]] = None,
+               mood: str = "") -> None:
         """Make the clip in the background and hand it to `done` when it is ready (`failed` if no voice could make it)."""
         def work():
-            p = self.make(text)
+            p = self.make(text, mood)
             if p is not None:
                 done(p)
             elif failed is not None:

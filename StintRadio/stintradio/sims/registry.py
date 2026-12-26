@@ -8,6 +8,7 @@ A broken adapter never stops the others: its error is kept in `errors` and shown
 from __future__ import annotations
 
 import importlib.util
+import sys
 import inspect
 import os
 from pathlib import Path
@@ -89,11 +90,50 @@ def get(sim_id: str) -> type:
 
 
 def detect(cfg=None) -> Optional[type]:
-    """The first auto-detectable adapter whose live data is there now (built-ins first)."""
+    """The auto-detectable adapter to use now: the sim that is running, else the first whose data is there (built-ins first;
+    Le Mans Ultimate counts as there once it is installed)."""
+    c = running(cfg)
+    if c is not None:
+        return c
     for c in discover().values():
         if c.auto_detect and _safe_available(c, cfg):
             return c
     return None
+
+
+def running(cfg=None) -> Optional[type]:
+    """The first auto-detectable adapter whose game program is running and whose live data is there; None if there is none."""
+    up = programs()
+    for c in discover().values():
+        if c.auto_detect and c.exe and c.exe.lower() in up and _safe_available(c, cfg):
+            return c
+    return None
+
+
+def programs() -> set:
+    """The names (lower case) of the programs running now."""
+    if sys.platform != "win32":
+        return set()
+    import ctypes
+    from ctypes import wintypes as W
+
+    class Entry(ctypes.Structure):
+        _fields_ = [("size", W.DWORD), ("usage", W.DWORD), ("pid", W.DWORD), ("heap", ctypes.c_size_t), ("module", W.DWORD),
+                    ("threads", W.DWORD), ("parent", W.DWORD), ("prio", ctypes.c_long), ("flags", W.DWORD), ("exe", W.WCHAR * 260)]
+    k = ctypes.WinDLL("kernel32")                                 # its own handle: the readers set other types on windll's
+    k.CreateToolhelp32Snapshot.restype = W.HANDLE
+    for f in (k.Process32FirstW, k.Process32NextW):
+        f.argtypes = [W.HANDLE, ctypes.POINTER(Entry)]
+    k.CloseHandle.argtypes = [W.HANDLE]
+    h = k.CreateToolhelp32Snapshot(2, 0)                          # TH32CS_SNAPPROCESS
+    e, out = Entry(), set()
+    e.size = ctypes.sizeof(Entry)
+    more = k.Process32FirstW(h, ctypes.byref(e))
+    while more:
+        out.add(e.exe.lower())
+        more = k.Process32NextW(h, ctypes.byref(e))
+    k.CloseHandle(h)
+    return out
 
 
 def _safe_available(c, cfg) -> bool:

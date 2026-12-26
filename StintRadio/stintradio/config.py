@@ -68,9 +68,14 @@ class LiveSettings(BaseModel):
     record_hz: float = 10.0            # ... this many rows a second
     ffb_advice: bool = True            # RaceRoom: say if the force feedback strength looks too high (clipping) or too low
     ask_tools: bool = True             # spoken questions: Claude may query the recorded data stream and saved laps (slower, ~10-25 s)
+    listen: bool = False               # hands-free: always listen for "Hi <engineer_name>", then answer the question (Windows' offline
+                                       # speech recognition; only the question itself is sent on, as with push-to-talk). Wear a headset
+    listen_confidence: float = 0.55    # how sure it must be that it heard the name (0..1): lower it if you are missed, raise it if
+                                       # other talk sets it off
     ptt: bool = False                  # push-to-talk: hold the button, ask the engineer something, hear the answer
     ptt_button: str = "rctrl"          # a key (f9, rctrl, space...) or a wheel button (joy1:5 = device 1, button 5)
     ptt_mode: str = "toggle"           # toggle: press once to start asking, press again to stop (hands stay on the wheel) | hold
+    ptt_auto_stop: bool = True         # toggle mode stops by itself when you stop talking, so one press is enough
     ptt_max_s: float = 12.0            # toggle mode stops by itself after this many seconds
     ptt_beep: bool = True              # a short tone when recording starts (high) and stops (low)
     build_requests: bool = True        # ask for something the engineer cannot do and it is built (sandboxed round), merged if its
@@ -83,6 +88,7 @@ class LiveSettings(BaseModel):
     ptt_mic: str = ""                # microphone name as Windows lists it; blank = the first one found
     ptt_language: str = ""             # spoken language code for the question (en, nl); blank = detect
     radio_effect: bool = True          # team-radio sound on the engineer's calls
+    lively: bool = True                # the engineer says the same call in different ways, and quicker when something happens
     natural_pacing: bool = True        # the engineer's cached phrases joined with trimmed silence and short natural pauses
                                        # (after the name, between sentences) instead of butted together
     engineer_model: str = "eleven_multilingual_v2"   # ElevenLabs model for the engineer's sentences (truest to a cloned voice)

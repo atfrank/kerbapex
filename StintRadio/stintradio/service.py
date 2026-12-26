@@ -3,10 +3,12 @@ for the overlay page (/live), which can be pinned in the Steam overlay over a fu
 from __future__ import annotations
 
 import os
+import random
 import re
 import threading
 import time
 from collections import deque
+from dataclasses import replace
 from pathlib import Path
 from typing import Optional
 
@@ -57,6 +59,10 @@ class LiveService:
         self.jobs = JobBook()
         self.memory = Memory()
         self.ptt = None
+        self.ears = None
+        self.wording = None                           # wording.Wording when the engineer varies his lines
+        self._follow_at = 0.0
+        self._check_in: Optional[float] = None        # when the driver came on track in this car: the engineer says so once
         self._said_focus: set = set()
         self._said_guide: set = set()
         self._chatterbox = None
@@ -169,7 +175,7 @@ class LiveService:
             from .engineer import Engineer
             from .radio import Radio
             from .racewatch import RaceWatch
-            self.engineer = Engineer(driver=self._driver_name(), settle=int(getattr(c, "coach_laps", 5)), plan_mode=bool(getattr(c, "lap_plan", True)))
+            self.engineer = Engineer(seed=random.randrange(1 << 30), driver=self._driver_name(), settle=int(getattr(c, "coach_laps", 5)), plan_mode=bool(getattr(c, "lap_plan", True)))
             self.watch = RaceWatch(getattr(c, "talk", "normal"))
             engine = self._radio_engine()
             cb = (self._chatterbox or self._make_local()) if engine in ("chatterbox", "kokoro") else None
@@ -177,6 +183,8 @@ class LiveService:
                                getattr(c, "radio_effect", True), c.voice_rate, chatterbox=cb,
                                natural=bool(getattr(c, "natural_pacing", True)))
             self.radio.driver = self._driver_name()
+            from .wording import Wording
+            self.wording = Wording() if getattr(c, "lively", True) else None
             if engine == "kokoro":
                 cb.warm()
         else:
@@ -287,7 +295,12 @@ class LiveService:
             return
         if not self.coaching and m.kind in self.CORNER_KINDS:
             return
+        up = ""
         if self.engineer is not None:
+            if self.wording is not None:
+                from .wording import mood
+                m = replace(m, text=self.wording.vary(m.text))
+                up = mood(m.kind, m.text)
             m = self.engineer.address(m)
         self.said_text.append(m.text)
         sp, prio, exp, drive = self.speaker, m.priority, m.expires, getattr(self, "drive", 0.0)
@@ -297,7 +310,7 @@ class LiveService:
         def queue(path):
             if sp.epoch == epoch:               # not if the driver cut the engineer off while it was being made
                 sp.say_file(voice.master(path, drive), prio, exp, self.quiet if gated else None, m.kind)
-        self.radio.submit(m.text, queue, lambda: self.unspoken.append((time.monotonic(), m.text)))
+        self.radio.submit(m.text, queue, lambda: self.unspoken.append((time.monotonic(), m.text)), **({"mood": up} if up else {}))
 
     # ---- control --------------------------------------------------------------------------------------------------
     def _learn(self) -> bool:
@@ -319,30 +332,62 @@ class LiveService:
         self.reader = self._open_reader()                # raises a clear error if the live data is not there
         if self.recorder is not None:
             self.recorder.close()
-        self.recorder = None
-        if getattr(self.cfg, "record", True) and "recording" in getattr(self.reader, "capabilities", ()) and hasattr(self.reader, "last_frame"):
-            from .recorder import Recorder
-            self.recorder = Recorder(getattr(self.cfg, "record_hz", 10.0))
+        self._record_on()
         try:
             self._voice_on()
         except Exception as e:                            # no voice is not a reason to lose the overlay
             self.error = f"voice off: {e}"
-        with self.lock:                                   # nothing left over from a test replay
-            self.notes.clear()
-            self.rolling.clear()
-            self.judged.clear()
-            self.combo, self.coach, self.ref_info, self.sample = None, None, {}, None
-            self.builder = LP.LapBuilder()
+        self._fresh()
         self.stop_flag, self.status, self.error, self.replaying = False, "waiting", "", False
         self.thread = threading.Thread(target=self._loop, daemon=True)
         self.thread.start()
         self._ptt_on()
+        self._ears_on()
         w = self._wishes()
         news = w.resume() if w is not None else None
         if news:
             from .engineer import Msg
             threading.Timer(4.0, lambda: self._radio(Msg(news, priority=0, expires=60.0, kind="answer"), gated=True)).start()
         return {"running": True}
+
+    def _record_on(self) -> None:
+        self.recorder = None
+        if getattr(self.cfg, "record", True) and "recording" in getattr(self.reader, "capabilities", ()) and hasattr(self.reader, "last_frame"):
+            from .recorder import Recorder
+            self.recorder = Recorder(getattr(self.cfg, "record_hz", 10.0))
+
+    def _fresh(self) -> None:
+        """Nothing left over from a test replay or another game."""
+        with self.lock:
+            self.notes.clear()
+            self.rolling.clear()
+            self.judged.clear()
+            self.combo, self.coach, self.ref_info, self.sample = None, None, {}, None
+            self.builder = LP.LapBuilder()
+
+    FOLLOW_S = 5.0              # not driving: how often to look whether another game is the one running
+
+    def _follow_game(self, driving: bool, now: float) -> None:
+        """With live.game auto: when nobody is driving and another sim is the one running, change to it."""
+        if driving or getattr(self.cfg, "game", "auto") != "auto":
+            self._follow_at = now + self.FOLLOW_S
+            return
+        if now < self._follow_at:
+            return
+        self._follow_at = now + self.FOLLOW_S
+        from .sims import registry
+        c = registry.running(self.cfg)
+        if c is None or c.id == getattr(self.reader, "id", ""):
+            return
+        reader = c.open(self.cfg, game_dir=self.game_dir)
+        old, self.reader = self.reader, reader
+        old.close()
+        if self.recorder is not None:
+            self.recorder.close()
+        self._record_on()
+        self._fresh()
+        self.snap = self.gaps = self.leader = None
+        self.gap_hist.clear()
 
     # ---- push-to-talk: hold the button, ask, hear the answer on the radio ---------------------------------------------
     def _ptt_on(self) -> None:
@@ -358,20 +403,99 @@ class LiveService:
             self.ptt = ptt.PushToTalk(ptt.Button(c.ptt_button), ptt.Recorder(ffmpeg_bin(), c.ptt_mic), self._asked,
                                       mode=getattr(c, "ptt_mode", "hold"), max_s=getattr(c, "ptt_max_s", ptt.MAX_S),
                                       beep=ptt.beeper if getattr(c, "ptt_beep", True) else None,
-                                      on_start=self._interrupt)
+                                      on_start=self._interrupt, auto_stop=getattr(c, "ptt_auto_stop", True))
             self.ptt.start()
+            self._make_checking()
         except Exception as e:                            # a bad button name must not stop the coach
             self.error = f"push-to-talk off: {e}"
+
+    # ---- hands-free: "Hi Bono", then the question -----------------------------------------------------------------------
+    def _ears_on(self) -> None:
+        if self.ears is not None:
+            self.ears.stop()
+            self.ears = None
+        c = self.cfg
+        if self.radio is None or not getattr(c, "listen", False) or getattr(c, "game", "") == "replay":
+            return
+        try:
+            from . import ears, ptt
+            from driverdirector.compose import ffmpeg_bin
+            rec = ptt.Recorder(ffmpeg_bin(), c.ptt_mic)
+            self.ears = ears.Ears(rec.ff, rec.device, c.engineer_name, self._woken, self._heard,
+                                  c.listen_confidence, busy=lambda: self.ptt is not None and self.ptt.recording)
+            self.ears.start()
+            self.radio.submit(self._go_ahead(), lambda p: None)      # made now, so it is said at once later
+        except Exception as e:
+            self.error = f"listening off: {e}"
+
+    CHECKING = ("Copy, checking.", "Let me look.", "One second.", "Stand by.")
+
+    def _make_checking(self) -> None:
+        """Those clips are made beforehand, so the driver hears at once that the question arrived."""
+        def work():
+            for t in self.CHECKING:
+                self.radio.make(t)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _checking(self) -> None:
+        from .engineer import Msg
+        self._checks = getattr(self, "_checks", -1) + 1
+        self._radio(Msg(self.CHECKING[self._checks % len(self.CHECKING)], priority=0, expires=2.0, kind="ack"), gated=False)
+
+    def _say_answer(self, text: str) -> None:
+        """An answer, begun as soon as its first sentence is made; the rest is made while that one is heard. Only with the voice
+        made on this PC: a cloud voice would sound cut up and cost a request each."""
+        from . import voice
+        from .engineer import Msg
+        parts = [p for p in re.split(r"(?<=[.!?])\s+(?=[A-Z])", text.strip()) if p]
+        if len(parts) < 2 or self.speaker is None or getattr(self.radio, "engine", "") != "kokoro":
+            self._radio(Msg(text, priority=0, expires=30.0, kind="answer"), gated=False)
+            return
+        self.said_text.append(text)
+        sp, epoch, drive = self.speaker, self.speaker.epoch, getattr(self, "drive", 0.0)
+
+        def work():
+            for i, part in enumerate(parts):
+                p = self.radio.make(part) if sp.epoch == epoch else None
+                if sp.epoch != epoch:                       # cut off by the driver
+                    return
+                if p is None:
+                    self.unspoken.append((time.monotonic(), " ".join(parts[i:])))
+                    return
+                sp.say_file(voice.master(p, drive), 0, 30.0, None, "answer")
+        threading.Thread(target=work, daemon=True).start()
+
+    def _go_ahead(self) -> str:
+        n = self._driver_name()
+        return f"Go ahead, {n}." if n else "Go ahead."
+
+    def _woken(self) -> None:
+        """The driver said the engineer's name: whatever was being said stops, and the engineer answers."""
+        from .engineer import Msg
+        self._interrupt()
+        self._radio(Msg(self._go_ahead(), priority=0, expires=4.0, kind="answer"), gated=False)
 
     def _interrupt(self) -> None:
         """A question is starting: stop whatever the engineer is saying and drop what was waiting to be said."""
         if self.speaker is not None:
             self.speaker.interrupt()
 
-    def _asked(self, path) -> None:
-        """A recorded question: transcribe it, have Claude answer from the live facts, say the answer."""
+    def _heard(self, path, named: bool) -> None:
+        """A question asked hands-free: the engineer stops talking and answers it."""
+        self._interrupt()
+        self._asked(path, named)
+
+    def _asked(self, path, wake: bool = False) -> None:
+        """A recorded question: transcribe it, have Claude answer from the live facts, say the answer. `wake`: it starts with
+        the engineer's name."""
         from . import ask, ask_tools
         from .engineer import Msg
+        from .voice import play_log
+        began, words_at = time.monotonic(), []
+
+        def slow():
+            words_at.append(time.monotonic())
+            self._checking()
         try:
             from driverdirector import commentary, tts
             exe = commentary.find_claude_cli()
@@ -380,7 +504,10 @@ class LiveService:
             use_tools = bool(getattr(self.cfg, "ask_tools", False)) and self.recorder is not None
             client = (ask_tools.ClaudeMcpClient(exe) if use_tools else commentary.ClaudeCliClient(exe, timeout=40.0))
             ans = ask.handle(path, self, tts.cloud_key("elevenlabs"), client, getattr(self.cfg, "ptt_language", ""),
-                             native_tools=use_tools)
+                             native_tools=use_tools, wake=wake, on_slow=slow)
+            now = time.monotonic()                          # how long it took, never the words
+            play_log(f"question ({'name' if wake else 'button or follow-up'}): understood {(words_at or [now])[0] - began:.1f} s, "
+                     f"answered {now - began:.1f} s")
         except Exception as e:
             self.error = f"ask failed: {str(e)[:200]}"
             why = ("my link to Claude is signed out" if "signed out" in str(e) or "authenticate" in str(e).lower()
@@ -413,7 +540,7 @@ class LiveService:
             self.memory.forget(ans.forget)
         if ans.remember:
             self.memory.remember(ans.remember)
-        self._radio(Msg(text, priority=0, expires=30.0, kind="answer"), gated=False)
+        self._say_answer(text)
 
     def _setup_lab_step(self, snap, now: float) -> None:
         """Practice and qualifying laps feed the setup lab; when the run is over, a new setup file is made."""
@@ -492,6 +619,9 @@ class LiveService:
         if self.ptt is not None:
             self.ptt.stop()
             self.ptt = None
+        if self.ears is not None:
+            self.ears.stop()
+            self.ears = None
         self.stop_flag = True
         self.status = "stopped"
         for v in {self._chatterbox, self.radio.chatterbox if self.radio is not None else None} - {None}:
@@ -512,6 +642,7 @@ class LiveService:
             t0 = time.perf_counter()
             try:
                 smp = self.reader.sample()
+                self._follow_game(smp is not None, t0)
                 self._info = self.reader.session_info() if smp is not None and hasattr(self.reader, "session_info") else None
                 self.step(smp)
                 if self.recorder is not None and self.reader.last_frame is not None:
@@ -617,6 +748,7 @@ class LiveService:
             combo = (LP.key(s.track), LP.key(s.car))
             if combo != self.combo:
                 self.combo = combo
+                self._check_in = s.t
                 self.builder = LP.LapBuilder()
                 self.rolling.clear()
                 self.judged.clear()
@@ -743,6 +875,7 @@ class LiveService:
                         if note:
                             self.notes.appendleft(note)
             self._brief_step(s)
+            self._check_in_step(s)
 
     # ---- sessions, the pit lane and the briefing -------------------------------------------------------------------
     def _session_step(self, s) -> None:
@@ -796,7 +929,7 @@ class LiveService:
         self._lap_pit = False
         self.pit_plan = None                                # the driver's pit plan was for the last session
         if self.engineer is not None:
-            self.engineer = Engineer(driver=self._driver_name(), settle=int(getattr(self.cfg, "coach_laps", 5)), plan_mode=bool(getattr(self.cfg, "lap_plan", True)))
+            self.engineer = Engineer(seed=random.randrange(1 << 30), driver=self._driver_name(), settle=int(getattr(self.cfg, "coach_laps", 5)), plan_mode=bool(getattr(self.cfg, "lap_plan", True)))
             if self.radio is not None:
                 self.radio.driver = self.engineer.driver
         if self.watch is not None:
@@ -834,7 +967,21 @@ class LiveService:
         self._brief_pending = None
         m = self.briefing_for(s.track, s.car, p["kind"], self._race_info())
         if m is not None:
+            self._check_in = None                           # the briefing is the check-in
             self._radio(m, gated=False)
+
+    def _check_in_step(self, s) -> None:
+        """A few seconds after coming on track in a car: the engineer is there, and says so when there is no lap to coach from yet
+        (without one there are no countdowns, and a silent first lap sounds like a broken radio)."""
+        if self._check_in is None or 0 <= s.t - self._check_in < 3.0:
+            return
+        self._check_in = None
+        if self.engineer is None or self.replaying or getattr(self.cfg, "game", "") == "replay":
+            return
+        from .engineer import Msg
+        n = f", {self.engineer.driver}" if self.engineer.driver else ""
+        self._radio(Msg(f"I'm with you{n}." + ("" if self.coach else " No lap of yours in this car here yet, so give me one clean lap."),
+                        priority=1, expires=20.0, kind="answer"), gated=False)
 
     def focus_list(self, k: int = 3) -> list:
         """The corners most worth working on, for the overlay: this session's own worst corners first (once they have been seen on two
@@ -1234,7 +1381,10 @@ class LiveService:
                 last = self.radio.errors[-1]
                 voice_err = ("Voice problem: the ElevenLabs account is out of credits, so only cached phrases are spoken "
                              "(lap times, debriefs and tips need new ones)." if "quota_exceeded" in last else f"Voice problem: {last[:140]}")
-            out = {"status": self.status, "error": self.error or voice_err, "coaching": self.coaching, "ref": self.ref_info, "radio": self.said_text[-4:],
+            if not voice_err and self.ears is not None and self.ears.error:
+                voice_err = f"Not listening for the engineer's name: {self.ears.error}"
+            out = {"status": self.status, "error": self.error or voice_err,
+                   "listening": self.ears is not None and self.ears.ready, "coaching": self.coaching, "ref": self.ref_info, "radio": self.said_text[-4:],
                    "radio_errors": (self.radio.errors[-3:] if self.radio is not None else []),
                    "notes": [n.__dict__ for n in list(self.notes)[:4]], "saved_laps": len(self.saved)}
             if s is None:

@@ -12,6 +12,7 @@ common = dict(
 )
 datas = [("../stintradio/web", "stintradio/web"),
          ("../stintradio/kokoro_server.py", "stintradio"),      # run by Kokoro's own Python, not imported
+         ("../stintradio/ears.ps1", "stintradio"),
          ("../assets", "assets"),
          ("../plugin", "plugin"),
          ("../docs", "docs"),

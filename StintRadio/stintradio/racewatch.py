@@ -69,6 +69,9 @@ class RaceWatch:
     _sector: tuple = (0, 0, 0)
     _yellow_said: float = -1e9      # session time the last local-yellow call was made
     _flag: int = 0
+    _place_was: Optional[int] = None               # the place last known or said
+    _place_new: Optional[tuple] = None             # (a different place, since when)
+    _place_said: float = -1e9
     _pen: int = 0
     _in_pits: bool = False
     _wear_mode: Optional[bool] = None              # True: the game's wear counts down from 1 (fraction left)
@@ -93,12 +96,34 @@ class RaceWatch:
             pass
         self._traffic(s, me, out)
         if race:
+            self._place(s, me, out)
             self._progress(s, me, out)
             self._fuel(s, me, out)
         self._in_pits = me["in_pits"]
         if self.talk == "quiet":
             out = [m for m in out if m.priority < 2]
         return out
+
+    # ---- places won and lost -------------------------------------------------------------------------------------
+    PLACE_HOLD_S = 4.0             # a new place must last this long: side by side it flips back and forth
+    PLACE_QUIET_S = 20.0           # and calls are at least this far apart
+
+    def _place(self, s: dict, me: dict, out: list) -> None:
+        """"Up to P5." / "Down to P7.", once the place is settled. Not on the first lap, in the pits or under yellow, where places
+        shuffle for other reasons."""
+        now, place = s["t"], me.get("place")
+        if not isinstance(place, int) or place < 1 or me["in_pits"] or me["laps"] < 1 or me["finish"] or s["phase"] == 6:
+            self._place_was, self._place_new = place, None
+            return
+        if self._place_was is None or place == self._place_was:
+            self._place_was, self._place_new = place, None
+            return
+        if self._place_new is None or self._place_new[0] != place:
+            self._place_new = (place, now)
+        if now - self._place_new[1] < self.PLACE_HOLD_S or 0 <= now - self._place_said < self.PLACE_QUIET_S:
+            return
+        out.append(Msg(f"{'Up' if place < self._place_was else 'Down'} to P{place}.", priority=1, expires=12, kind="place"))
+        self._place_was, self._place_new, self._place_said = place, None, now
 
     # ---- laps and time to go -------------------------------------------------------------------------------------
     def laps_to_go(self, s: dict) -> Optional[float]:

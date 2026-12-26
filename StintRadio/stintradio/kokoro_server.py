@@ -23,6 +23,16 @@ def save(path: str, audio, rate: int) -> None:
         w.writeframes(pcm.tobytes())
 
 
+def style(kokoro, voice: str):
+    """A voice by name, or a blend: "bm_george+am_fenrir:0.35" is George with 35 percent Fenrir."""
+    name, _, more = voice.partition("+")
+    out = kokoro.voices[name]
+    if more:
+        other, _, part = more.partition(":")
+        out = (1 - float(part)) * out + float(part) * kokoro.voices[other]
+    return out
+
+
 def main(model: str, voices: str, threads: int) -> int:
     t0 = time.time()
     try:
@@ -44,7 +54,7 @@ def main(model: str, voices: str, threads: int) -> int:
         t = time.time()
         try:
             voice = job["voice"]
-            audio, rate = kokoro.create(job["text"], voice=voice, speed=job.get("speed", 1.0),
+            audio, rate = kokoro.create(job["text"], voice=style(kokoro, voice), speed=job.get("speed", 1.0),
                                         lang="en-gb" if voice.startswith("b") else "en-us")
             save(job["out"], audio, rate)
             reply({"id": job["id"], "ok": True, "secs": round(time.time() - t, 2)})

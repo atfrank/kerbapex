@@ -42,6 +42,8 @@ FIELDS = [
     ("live", "voice_boost_db", "Voice loudness (dB)", "number", None),
     ("live", "style", "Style", "choice", ["engineer", "countdown"]),
     ("live", "talk", "How much it says", "choice", ["quiet", "normal", "chatty"]),
+    ("live", "ptt_auto_stop", "Push-to-talk stops when you stop talking", "check", None),
+    ("live", "lively", "Lively engineer (varied lines)", "check", None),
     ("live", "countdown", "Braking countdown", "choice", ["focus", "all", "off"]),
     ("live", "coach_laps", "Full coaching laps", "number", None),
     ("live", "briefing", "Briefing before a session", "check", None),
@@ -50,6 +52,7 @@ FIELDS = [
     ("live", "reference", "Race reference", "choice", ["leader", "best"]),
     ("live", "radio_effect", "Team-radio sound", "check", None),
     ("live", "natural_pacing", "Natural voice pacing", "check", None),
+    ("live", "listen", "Always listen for the engineer's name", "check", None),
     ("live", "ptt", "Push-to-talk questions", "check", None),
     ("live", "ptt_button", "Push-to-talk button", "text", None),
     ("live", "lan", "Laptop race page (LAN)", "check", None),
@@ -530,8 +533,7 @@ class Panel(tk.Tk):
             self.say("The overlay is already running.")
             return
         self._hold(self.b_ov_on, self.b_all)
-        game = {"Le Mans Ultimate": "lmu"}.get(next((n for n, v in self.status.get("games", {}).items() if v), ""), "raceroom")
-        self._spawn(overlay_command(game, engine=self.engine.get(), port=self.settings.port))
+        self._spawn(overlay_command("auto", engine=self.engine.get(), port=self.settings.port))
         self.say("Overlay started: it appears over the game window (windowed or borderless mode).")
 
     def stop_overlay(self) -> None:

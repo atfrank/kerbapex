@@ -126,7 +126,34 @@ def transcribe(path: Path, key: str, language: str = "", post=None) -> str:
         def post(url, hdrs, data):
             with urllib.request.urlopen(urllib.request.Request(url, data, hdrs, method="POST"), timeout=15) as r:
                 return r.read()
-    return str(json.loads(post(STT_URL, headers, body)).get("text", "")).strip()
+    text = str(json.loads(post(STT_URL, headers, body)).get("text", ""))
+    return re.sub(r"\[[^\]]*\]|\([^)]*\)", " ", text).strip()        # "[keyboard clacking]" is not said by the driver
+
+
+# Plain questions the program can answer itself, at once: only when the whole sentence is one of these.
+_HEY = r"^\W*(?:(?:hi|hey|hello|okay|ok)\W+(?:\w+\W+)?)?(?:(?:so|um|uh|er)\W+)*"
+_END = r"(?:\W+(?:right )?now|\W+please|\W+mate|\W+bono)*\W*$"
+QUICK = [(topic, re.compile(_HEY + r"(?:" + q + r")" + _END, re.I)) for topic, q in (
+    ("fuel", r"how much fuel(?: do (?:i|we) have| have (?:i|we) got)?(?: left)?|(?:how'?s|how is|what'?s|what is) (?:my|the|our) fuel(?: level| like| looking)?|fuel(?: level| check| status)?"),
+    ("position", r"what(?:'s| is) (?:my|our) (?:position|place|gap)|what(?:'s| is| are) the gaps?|(?:what|which) (?:position|place) (?:am i|are we)(?: in)?|where am i(?: running)?|gaps?|position"),
+    ("time", r"how many laps(?: are)?(?: left| to go| remaining)|how many laps (?:do (?:i|we) have|have (?:i|we) got) (?:left|to go)|laps (?:left|to go)"))]
+
+
+def quick_answer(svc, question: str) -> Optional[str]:
+    """Fuel, position with the gaps, or laps to go from the live data, without Claude; None for anything else or when the
+    number is not known."""
+    topic = next((t for t, q in QUICK if q.match(question)), None)
+    snap, watch = getattr(svc, "snap", None), getattr(svc, "watch", None)
+    if topic is None or not snap or watch is None:
+        return None
+    try:
+        if (topic == "time" and (snap["session"] < 10 or watch.laps_to_go(snap) is None)) or (topic == "fuel" and not snap["fuel"] > 0) \
+                or (topic == "position" and not snap["me"]["place"] > 0):
+            return None
+        from .jobs import report
+        return report(topic, snap, watch, getattr(svc, "gaps", None))
+    except Exception:                                   # a reading is missing: Claude answers with what there is
+        return None
 
 
 def facts(svc) -> str:
@@ -429,8 +456,8 @@ def answer(question: str, fact_text: str, client, model: str = "", lookup=None, 
 
 
 def handle(path: Path, svc, key: str, client, language: str = "", post=None, model: str = "",
-           native_tools: bool = False) -> Optional[Answer]:
-    """clip -> question -> Answer (None when nothing was understood). The clip is always deleted."""
+           native_tools: bool = False, wake: bool = False, on_slow=None) -> Optional[Answer]:
+    """(`on_slow()` is called when Claude is needed, which takes a few seconds. `wake`: the clip may start with the engineer's name, which is not part of the question.) clip -> question -> Answer (None when nothing was understood). The clip is always deleted."""
     try:
         question = transcribe(path, key, language, post)
     finally:
@@ -439,6 +466,9 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
             path.parent.rmdir()
         except OSError:
             pass
+    if wake:
+        from .ears import strip_wake
+        question = strip_wake(question) or question
     if len(question.split()) < 2:
         return None
     eng = getattr(svc, "engineer", None)
@@ -457,6 +487,11 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
     pit = pit_answer(svc, question)
     if pit is not None:
         return pit
+    quick = quick_answer(svc, question)
+    if quick:
+        return Answer(quick, question=question)
+    if on_slow is not None:
+        on_slow()
     from . import tools
     return answer(question, facts(svc) + start_fuel_fact(svc, question) + leader_fact(svc, question)
                   + weather_fact(svc, question), client, model,

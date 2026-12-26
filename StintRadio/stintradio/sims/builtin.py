@@ -46,6 +46,7 @@ class _Wrapped(SimAdapter):
 class RaceRoomAdapter(_Wrapped):
     id = "raceroom"
     name = "RaceRoom Racing Experience"
+    exe = "RRRE64.exe"
     capabilities = frozenset({C.SAMPLE, C.SESSION_INFO, C.SESSION_BEST, C.RACE_SNAPSHOT, C.RACE_GAPS, C.SETUP, C.RECORDING})
 
     @classmethod
@@ -90,6 +91,7 @@ class SessionReplayAdapter(_Wrapped):
 class LMUAdapter(_Wrapped):
     id = "lmu"
     name = "Le Mans Ultimate"
+    exe = "Le Mans Ultimate.exe"
     capabilities = frozenset({C.SAMPLE, C.OTHER_CARS, C.RACE_SNAPSHOT, C.RACE_GAPS, C.CLASS_LEADER})
 
     @classmethod

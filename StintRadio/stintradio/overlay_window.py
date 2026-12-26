@@ -64,6 +64,11 @@ def clamp_size(w: float, h: float) -> tuple[int, int]:
     return int(max(MIN_W, min(MAX_W, w))), int(max(MIN_H, min(MAX_H, h)))
 
 
+def game_exes(game: str) -> list[str]:
+    """The programs whose window the overlay lies over: one game's, or with "auto" every known one's (whichever is open)."""
+    return list(GAMES.values()) if game == "auto" else [GAMES.get(game, game)]
+
+
 def placement(game: tuple, size: tuple, corner: str, margin: int, margin_y: int | None = None) -> tuple[int, int]:
     """Where the overlay's top-left goes inside the game's window rectangle (left, top, right, bottom): `margin` from the
     chosen corner's side edge, `margin_y` (default the same) from its top or bottom edge."""
@@ -196,11 +201,12 @@ class Win:
     def down(self, *keys: str) -> bool:
         return all(self.u.GetAsyncKeyState(VK[k]) & 0x8000 for k in keys)
 
-    def game_window(self, exe_name: str):
-        """The biggest visible top-level window of the game's process, with its rectangle."""
+    def game_window(self, exe_names: list):
+        """The biggest visible top-level window of the game's process (any of these), with its rectangle."""
+        names = {n.lower() for n in exe_names}
         best = None
         for h in self.windows():
-            if not self.visible(h) or self.exe(self.pid(h)).lower() != exe_name.lower():
+            if not self.visible(h) or self.exe(self.pid(h)).lower() not in names:
                 continue
             l, t, r, b = self.rect(h)
             if best is None or (r - l) * (b - t) > best[1]:
@@ -319,7 +325,7 @@ def main(argv=None) -> int:
     ap.add_argument("--size", default="640x420", help="in screen pixels")
     ap.add_argument("--opacity", type=float, default=None, help="of the whole window; default 0.88 (edge), 1 (native)")
     ap.add_argument("--margin", type=int, default=24)
-    ap.add_argument("--game", default="raceroom", help="raceroom | lmu | an exe name")
+    ap.add_argument("--game", default="raceroom", help="auto (whichever is open) | raceroom | lmu | an exe name")
     ap.add_argument("--reset", action="store_true", help="ignore the saved layout")
     ap.add_argument("--engine", default="native", choices=("edge", "native"), help="native (default): a truly see-through background; edge: a browser window with a solid background")
     ap.add_argument("--png", default=None, help="native: draw one frame to this image file, with no window")
@@ -340,7 +346,7 @@ def main(argv=None) -> int:
     edge = edge_path()
     if not edge:
         raise SystemExit("Microsoft Edge was not found")
-    exe_name = GAMES.get(a.game, a.game)
+    exe_names = game_exes(a.game)
     base = a.url.split("/overlay")[0]
     server = Server(base)
 
@@ -359,7 +365,7 @@ def main(argv=None) -> int:
     profile = tempfile.mkdtemp(prefix="stintradio_overlay_")
     proc = subprocess.Popen([edge, f"--app={a.url}", f"--user-data-dir={profile}", "--no-first-run", "--disable-extensions",
                              f"--window-size={geom['w']},{geom['h']}"])
-    print(f"overlay: {a.url} over {exe_name}; Ctrl+Alt+O to move/resize, Ctrl+Alt+S shape, Ctrl+Alt+=/- size, Ctrl+Alt+B border")
+    print(f"overlay: {a.url} over {' or '.join(exe_names)}; Ctrl+Alt+O to move/resize, Ctrl+Alt+S shape, Ctrl+Alt+=/- size, Ctrl+Alt+B border")
     hwnd, editing, drag, game, game_at, applied = None, False, None, None, 0.0, None
     server.put({"quit": False, "edit": False, "ping": True})
     ping_at, leave, quiet_until, cur_op = 0.0, False, 0.0, a.opacity
@@ -390,7 +396,7 @@ def main(argv=None) -> int:
                 time.sleep(0.3)
                 continue
             if now - game_at > 0.5:                              # the game window moves rarely: look every half second
-                g, rect = win.game_window(exe_name)
+                g, rect = win.game_window(exe_names)
                 game, game_at = (rect if g is not None else None), now
 
             changed = False

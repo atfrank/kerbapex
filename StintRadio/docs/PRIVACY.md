@@ -17,4 +17,6 @@ The Kokoro voice runs on your PC and sends nothing. Installing it downloads its 
 The dashboards are served only to this PC, unless you set `live.lan`; then the read-only `/race` page is reachable by
 devices on your network. It contains no personal data beyond driver names the game reports.
 
-Microphone audio is used for a question and is not saved.
+Microphone audio is used for a question and is not saved. With `live.listen` on, the microphone is open all the time while
+the coach runs, but what it hears is matched on this PC by Windows' offline speech recogniser and dropped; only the question
+after the engineer's name is recorded, sent to ElevenLabs to be written out, and deleted.

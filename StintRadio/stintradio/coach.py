@@ -263,10 +263,10 @@ class Coach:
         for sh in self.shifts:                          # held a gear the reference short-shifts out of
             if c.apex <= sh.dist <= c.done_at + 50:
                 short_to = sh.to_gear
-                mine = [u for u in upshifts(lap) if u[1] == sh.from_gear and abs(u[0] - sh.dist) <= 150]
-                held = bool(mine and mine[0][3] > sh.rpm + 300)
+                ups = [u for u in upshifts(lap) if u[1] == sh.from_gear and abs(u[0] - sh.dist) <= 150]
+                held = bool(ups and ups[0][3] > sh.rpm + 300)
                 if held:
-                    parts.append(f"held {ORD[sh.from_gear]} to {mine[0][3]} rpm, short-shift at {sh.rpm}")
+                    parts.append(f"held {ORD[sh.from_gear]} to {ups[0][3]} rpm, short-shift at {sh.rpm}")
         my_peak = peak_brake(tr, mine if mine is not None else c.brake, c.apex) if c.brake is not None else None
         pick = throttle_pickup(tr, c.apex) if c.throttle_at is not None else None
         thr_diff = (pick - c.throttle_at) if pick is not None else None

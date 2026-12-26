@@ -118,6 +118,16 @@ def make_clips_local(cb, boost: float = 12.0, run=subprocess.run) -> Path:
         cb.speak(spoken, raw, exaggeration=0.6)
         _trim(raw, run, boost, out=d / f"{k}.wav")
         raw.unlink(missing_ok=True)
+    for n in range(1, len(getattr(cb, "TAKES", ())) + 1):          # more takes of each, so no two countdowns sound the same
+        for k, text in phrases(6).items():
+            out = d / f"{k}~{n}.wav"
+            if not out.is_file():
+                spoken = {"brake": ("Brake now!", "Brakes!")[(n - 1) % 2]}.get(k) or (
+                    text[0].upper() + text[1:] + ("!" if k in ("short_shift", "throttle") else "."))
+                raw = d / f"{k}~{n}.raw.wav"
+                cb.speak(spoken, raw, exaggeration=0.6, take=n)
+                _trim(raw, run, boost, out=out)
+                raw.unlink(missing_ok=True)
     return d
 
 
@@ -313,6 +323,8 @@ class Speaker:
         self.ducker = ducker                 # turns the game down while something is said (ducking.Ducker), or None
         self.epoch = 0               # counts interruptions: a call made before one is dropped when it arrives after it
         self.items: list[dict] = []
+        self.takes: dict = {}
+        self.last_take: dict = {}
         self.lock = threading.Lock()
         self.said: list[str] = []
         self._n = 0
@@ -326,7 +338,16 @@ class Speaker:
                                "gate": gate, "n": self._n, "secs": _secs(path) if gate is not None else 0.0})
 
     def say(self, clip: str) -> None:
-        self._add(self.folder / f"{clip}.wav", clip, -1, self.stale, None)
+        self._add(self._take(clip), clip, -1, self.stale, None)
+
+    def _take(self, clip: str) -> Path:
+        """One of the takes of a cue ("n1.wav", "n1~1.wav", ...), not the one used last time."""
+        if clip not in self.takes:
+            self.takes[clip] = [self.folder / f"{clip}.wav", *sorted(self.folder.glob(f"{clip}~*.wav"))]
+        t = self.takes[clip]
+        pick = random.choice([p for p in t if p != self.last_take.get(clip)] or t)
+        self.last_take[clip] = pick
+        return pick
 
     def say_file(self, path: Path, prio: int = 1, expires: float = 20.0, gate=None, name: str = "") -> None:
         self._add(Path(path), name or Path(path).stem, prio, expires, gate)
@@ -395,6 +416,7 @@ def _secs(path: Path) -> float:
 class BrakeCues:
     """Decides when to say what. `due(...)` is called every reading with the next corners; it returns the clips to say
     now (each at most once per pass of a corner)."""
+    KNOWN = 4                                 # with variety: the full count only for this many passes of a corner
 
     def __init__(self, countdown_from: int = 4, speak_gear: bool = True, lead: float = 0.15, variety: bool = False,
                  seed: Optional[int] = None):
@@ -405,6 +427,7 @@ class BrakeCues:
         self.rng = random.Random(seed)
         self.plans: dict = {}                 # corner -> (where this pass's countdown starts, whether to say the gear)
         self.done: set = set()
+        self.passes: dict = {}                # corner -> how often it was counted down: once it is known, the countdowns get shorter
 
     def due(self, dist: float, speed_kmh: float, track_len: float, corners) -> list[str]:
         out: list[str] = []
@@ -426,7 +449,10 @@ class BrakeCues:
             start, gear_on = self.n, True
             if self.variety:
                 if c.n not in self.plans:
-                    self.plans[c.n] = (self.rng.choice([self.n, self.n, min(self.n, 3), min(self.n, 2), 0]),
+                    self.passes[c.n] = self.passes.get(c.n, 0) + 1
+                    known = self.passes[c.n] > self.KNOWN
+                    self.plans[c.n] = (self.rng.choice([min(self.n, 3), min(self.n, 2), min(self.n, 2), 0] if known else
+                                                       [self.n, self.n, min(self.n, 3), min(self.n, 2), 0]),
                                        self.rng.random() < 0.6)
                 start, gear_on = self.plans[c.n]
             for k in range(self.n, -1, -1):

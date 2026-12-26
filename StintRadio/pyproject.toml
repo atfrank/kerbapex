@@ -19,7 +19,7 @@ stintradio = "stintradio.__main__:main"
 include = ["stintradio*"]
 
 [tool.setuptools.package-data]
-stintradio = ["web/**/*"]
+stintradio = ["web/**/*", "*.ps1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
