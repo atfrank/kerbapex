@@ -42,6 +42,7 @@ PORTS = {"stintradio": 6420, "driverdirector": 6410}
 HEALTH = {"stintradio": "/api/health", "driverdirector": "/api/status"}
 SMOKE_PORT = {"stintradio": 6498, "driverdirector": 6497}
 APPDATA = Path(os.environ.get("APPDATA", str(Path.home())))
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0        # a console window would open over the game
 SECRETS = ("ELEVENLABS_API_KEY", "ANTHROPIC_API_KEY", "FISH_API_KEY", "FISH_AUDIO_API_KEY", "OPENAI_API_KEY")
 
 # What each dashboard page must contain to count as alive (an element id the script relies on).
@@ -70,7 +71,7 @@ def main_root() -> Path:
     """The main checkout, also when this script runs from a round's worktree (that has no .venv)."""
     try:
         common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT, capture_output=True,
-                                text=True, timeout=20).stdout.strip()
+                                text=True, timeout=20, creationflags=NO_WINDOW).stdout.strip()
         return Path(common).parent if common else ROOT
     except (OSError, subprocess.SubprocessError):
         return ROOT
@@ -86,7 +87,8 @@ def venv_python(app_dir: Path) -> str:
 
 def run(cmd, cwd=None, env=None, timeout=600):
     try:
-        r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, errors="replace")
+        r = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout, errors="replace",
+                           stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
         return r.returncode, (r.stdout or "") + (r.stderr or "")
     except subprocess.TimeoutExpired:
         return 124, f"timed out after {timeout} s"
@@ -199,7 +201,8 @@ def smoke(app: str, tree: Path, appdata: Path) -> list[tuple[str, bool, str]]:
     else:
         cmd = [venv_python(APPS[app]), "-c", DD_DEMO.format(port=port)]
     proc = subprocess.Popen(cmd, cwd=tree / ("StintRadio" if app == "stintradio" else "DriverDirector"),
-                            env=clean_env(tree, appdata), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                            env=clean_env(tree, appdata), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, creationflags=NO_WINDOW)
     results = []
     try:
         for _ in range(40):
