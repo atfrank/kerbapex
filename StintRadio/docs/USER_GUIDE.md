@@ -57,6 +57,10 @@ The first laps on a new car and track have no reference. Drive a few clean laps;
 - Before each corner its number and where the reference lap brakes ("Turn one, brake just after the hundred board."). The board is
   worked out from distances, so it may not be there: say "there are no boards at turn one", or name what you see, "turn one, brake
   at the bridge". It is remembered for that track; "forget the landmark at turn one" undoes it. `live.brake_marks` turns it off.
+- **Real boards instead of estimated ones.** Say "look for the braking boards" (or "look for the board at turn three"). Over the next
+  laps the engineer takes pictures of the game at the braking points, has Claude read what stands there, tells you how many marks he
+  found and calls those from then on. Drive in the view you race in, by day if you can. The game has to be the window in front;
+  borderless window mode is the safest. "Stop taking pictures" ends it; what you named yourself stays.
 - Braking countdowns for the corner you are working on (`live.countdown`: focus, all or off).
 
 **Setup changes.** Tell the engineer what you changed: "I changed my rear wing to six", "I went up two clicks on the wing", "I set the

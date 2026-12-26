@@ -58,7 +58,8 @@ SYSTEM = (
     "corner by corner is not known, say so in a few words.\n"
     "BRAKING MARKS: when the driver asks where to brake for a corner, use the BRAKING MARKS facts if the corner is there, and say "
     "'about' for an estimated board; never name a board or landmark that is not in the facts. You already call these before the "
-    "corners. To set a landmark the driver says 'turn three, brake at the bridge'; to undo it, 'forget the landmark at turn three'.\n"
+    "corners. To set a landmark the driver says 'turn three, brake at the bridge'; to undo it, 'forget the landmark at turn three'. "
+    "To have you look for the real boards, cones and landmarks in pictures of the game, the driver says 'look for the braking boards'.\n"
     "WEATHER: when the driver asks about rain, the forecast or the track getting wetter or drier, use the WEATHER facts: "
     "when the rain started and how long it has lasted (or lasted), the track wetness and which way it is going, and when "
     "it reaches wets or slicks at that rate. If the facts say there is no forecast, say so in a few words; never invent "
@@ -524,6 +525,9 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
     guide = brake_guide_answer(svc, question)            # before the spoken calls' switches: "stop showing" is not "stop calling"
     if guide:
         return Answer(guide, question=question)
+    look = board_look_answer(svc, question)              # before the switches: "start looking for the boards" is not "start calling" them
+    if look:
+        return Answer(look, question=question)
     cmd = parse_command(question)
     if cmd:
         say = {"coaching_off": "Corner coaching off.", "coaching_on": "Corner coaching on.",
@@ -556,6 +560,16 @@ def landmark_answer(svc, question: str) -> Optional[str]:
     try:
         from . import landmarks
         return landmarks.answer(svc, question)
+    except Exception:                                   # never let it stop an answer
+        return None
+
+
+def board_look_answer(svc, question: str) -> Optional[str]:
+    """"Look for the braking boards", "stop taking pictures": done here without Claude (boardlook.py). None when the question is about
+    something else, or on a fault."""
+    try:
+        from . import boardlook
+        return boardlook.answer(svc, question)
     except Exception:                                   # never let it stop an answer
         return None
 
