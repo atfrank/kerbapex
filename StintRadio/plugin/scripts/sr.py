@@ -115,10 +115,10 @@ def cmd_start(args):
     home = find_home()
     if not home:
         fail("cannot find StintRadio. Run: sr.py home <path to the StintRadio folder>")
-    py = home / ".venv" / "Scripts" / "python.exe"
-    py = py if py.is_file() else Path(sys.executable)
+    # pythonw, not python: a console program started without a console gets a terminal window, on top of the game
+    py = next((p for p in (home / ".venv" / "Scripts" / n for n in ("pythonw.exe", "python.exe")) if p.is_file()), Path(sys.executable))
     cmd = [str(py), "-m", "stintradio"] + (["--start"] if "--wait" in args else [])
-    flags = (getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+    flags = (getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
              if os.name == "nt" else 0)
     subprocess.Popen(cmd, cwd=str(home), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      stdin=subprocess.DEVNULL, creationflags=flags)
@@ -203,7 +203,7 @@ def cmd_quit(args):
     if os.name == "nt":
         ps = ("Get-CimInstance Win32_Process -Filter \"Name='python.exe' OR Name='pythonw.exe'\" | Where-Object { $_.CommandLine -match "
               "('-m ' + 'stintradio') } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
-        subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True)
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, creationflags=0x08000000)
     out({"running": running()})
 
 

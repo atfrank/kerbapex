@@ -13,6 +13,7 @@ from typing import Optional
 from driverdirector import driving
 from driverdirector.phrasing import w as words
 from driverdirector.telemetry import Trace
+from .landmarks import turn_in
 from .laps import Lap
 
 MIN_REPORT_S = 0.05        # smaller differences are noise
@@ -34,6 +35,7 @@ class Corner:
     brake_peak: Optional[float] = None    # the reference's hardest brake pedal in the braking zone, %
     side: int = 0          # +1 a left, -1 a right, 0 unknown or a kink (from the reference's heading)
     look: str = ""         # what the corner is like, for a driver who does not know the track: "slow right", "left hairpin"
+    turn_in: Optional[float] = None   # where the reference starts to turn for the corner (None: no positions, or never clearly)
 
 
 WIDE_M = 2.0                         # metres off the reference line at the apex that count as off the line
@@ -226,7 +228,8 @@ class Coach:
             self.corners.append(Corner(i + 1, name, max(0.0, entry), a, b, done, lo, apex_gear(self.ref, a),
                                        throttle_at=throttle_pickup(self.rt, a),
                                        brake_peak=peak_brake(self.rt, b, a) if b is not None else None,
-                                       look=describe(self.ref, a, turn_sign), side=self._side(a)))
+                                       look=describe(self.ref, a, turn_sign), side=self._side(a),
+                                       turn_in=turn_in(self.ref, self.rt, b, a)))
         self.shifts = short_shifts(self.ref, apexes)
 
     def _side(self, apex: float) -> int:
@@ -263,10 +266,10 @@ class Coach:
         for sh in self.shifts:                          # held a gear the reference short-shifts out of
             if c.apex <= sh.dist <= c.done_at + 50:
                 short_to = sh.to_gear
-                mine = [u for u in upshifts(lap) if u[1] == sh.from_gear and abs(u[0] - sh.dist) <= 150]
-                held = bool(mine and mine[0][3] > sh.rpm + 300)
+                ups = [u for u in upshifts(lap) if u[1] == sh.from_gear and abs(u[0] - sh.dist) <= 150]
+                held = bool(ups and ups[0][3] > sh.rpm + 300)
                 if held:
-                    parts.append(f"held {ORD[sh.from_gear]} to {mine[0][3]} rpm, short-shift at {sh.rpm}")
+                    parts.append(f"held {ORD[sh.from_gear]} to {ups[0][3]} rpm, short-shift at {sh.rpm}")
         my_peak = peak_brake(tr, mine if mine is not None else c.brake, c.apex) if c.brake is not None else None
         pick = throttle_pickup(tr, c.apex) if c.throttle_at is not None else None
         thr_diff = (pick - c.throttle_at) if pick is not None else None

@@ -6,10 +6,13 @@ measured data (lap times, the corner analysis, the live gaps); nothing is made u
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass, field
-from typing import Optional
+from dataclasses import dataclass, field, replace
+from typing import Callable, Optional
 
 from driverdirector.phrasing import say_across, w as words
+
+from .advice import Advice, size
+from .recall import REPEAT_LAPS, Recall
 
 ORD = ["", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"]
 LOOK_BACK = 3          # a habit is judged over a corner's last few laps
@@ -49,7 +52,7 @@ def rpm_say(rpm: float) -> str:
 def first_name(full: Optional[str]) -> str:
     """The driver's first name for the radio: "Ian Atkinson" -> "Ian", "IAN ATKINSON" -> "Ian"; a one-word handle as is."""
     word = (full or "").split("#")[0].strip().split(" ")[0]
-    return word.capitalize() if word.isupper() else word
+    return word.capitalize() if word.isupper() or word.islower() else word
 
 
 def say_gap(g: float) -> str:
@@ -65,6 +68,7 @@ class Msg:
     priority: int = 1          # 0 = urgent (gap closing), 1 = normal, 2 = nice to have
     expires: float = 25.0      # seconds after which it is no longer worth saying
     kind: str = ""
+    said: Optional[Callable[[], None]] = field(default=None, compare=False, repr=False)    # called once it has been heard
 
     def __post_init__(self):
         self.text = self.text[:1].upper() + self.text[1:]
@@ -93,19 +97,39 @@ class Engineer:
     _praise_lap: int = -1
     _praise_t: float = -1e9
     _said_lap: dict = field(default_factory=dict)    # (kind, corner number) -> lap it was last said
+    plan_mode: bool = False               # coaching comes as one plan at the start of each lap, not corner by corner
+    plan: list = field(default_factory=list)         # the things to try this lap: [{n, name, kind, text}]
+    recall: Recall = field(default_factory=Recall)   # what was heard on which lap
+    advice: Advice = field(default_factory=Advice)   # what the driver was told to work on, and whether it was fixed
+    _battles: dict = field(default_factory=dict)     # (rival, side, where) -> how often it was heard
+    _alerted: dict = field(default_factory=dict)     # car behind -> it has dropped back since the last alert about it
+    _line_n: int = 0                                 # the corner of the latest line comment
+    _plans: int = 0                                  # plans heard so far, for the way the next one begins
+    book: Optional[object] = None         # wording.Wording: the phrase bank; None: the few ways written here
+    _lap_way: str = ""                    # what the last lap time was compared with
+    _rivals: set = field(default_factory=set)        # first names spoken: a name keeps its capital
+    _unnamed: int = 9                                # calls since the driver's name was last used
 
     def __post_init__(self):
         self.rng = random.Random(self.seed)
 
-    ADDRESSED = {"focus": 0.7, "habit": 0.6, "debrief": 0.5, "praise": 0.5, "gap": 0.6}
+    ADDRESSED = {"focus": 0.7, "habit": 0.6, "debrief": 0.5, "praise": 0.5, "gap": 0.3}
+    NAME_EVERY = 4                        # at least this many calls between two with the driver's name in front
 
     def address(self, m: "Msg") -> "Msg":
         """Put the driver's name in front of some calls, how often depending on the kind of call."""
         p = self.ADDRESSED.get(m.kind, 0.0)
-        if not self.driver or not p or self.rng.random() >= p or m.text.lower().startswith(self.driver.lower()):
+        self._unnamed += 1
+        if self.book is not None and self.driver and self.driver.lower() in m.text.lower():
+            self._unnamed = 0
             return m
-        body = m.text[:1].lower() + m.text[1:] if not m.text[:2].isupper() else m.text    # keep "P3", "I'm" as written
-        return Msg(f"{self.driver}, {body}", priority=m.priority, expires=m.expires, kind=m.kind)
+        if (not self.driver or not p or self.rng.random() >= p or m.text.lower().startswith(self.driver.lower())
+                or (self.book is not None and self._unnamed <= self.NAME_EVERY)):
+            return m
+        self._unnamed = 0
+        first = m.text.split(" ")[0].strip(",.!?")
+        body = m.text if m.text[:2].isupper() or first in self._rivals or m.text.startswith("I'") else m.text[:1].lower() + m.text[1:]    # keep "P3", "I'm" and names
+        return replace(m, text=f"{self.driver}, {body}")
 
     def pick(self, *options: str) -> str:
         """One of several ways to say it, never the one used last time for the same call."""
@@ -119,6 +143,103 @@ class Engineer:
     # ---- after each lap ------------------------------------------------------------------------------------------
     def lap_done(self, lap_time: float, ref_time: Optional[float], ref_source: str, best_before: Optional[float],
                  notes: list) -> list[Msg]:
+        out = self._lap_done(lap_time, ref_time, ref_source, best_before, notes)
+        if not self.plan_mode:
+            return out
+        self.plan = self.make_plan(notes)
+        adv = self.advice
+        adv.book = self.book
+        adv.lap_done(notes)
+        line = next((m for m in out if m.kind == "line"), None)            # its corner is not in the plan as well
+        # the plan says what to work on, and the advice notes say what came of it: no other corner talk
+        out = [m for m in out if m.kind not in ("habit", "debrief", "praise")]
+        done = adv.fixed()
+        if done:
+            names = list(dict.fromkeys(adv.items[k]["name"] for k in done))
+            both = " and ".join(names[:2])
+            out.append(Msg(self.book.say("fixed_two" if len(names) > 1 else "fixed_one", c=both) if self.book else
+                           self.pick(f"{both} {'are' if len(names) > 1 else 'is'} sorted now, good job.",
+                                     f"You've fixed {both}. That's done.",
+                                     f"That's {both} put right. Nice work."), priority=2, kind="praise",
+                           said=adv.heard(fixed=tuple(done))))
+        by_n = {n.n or _corner_no(n.corner): n for n in notes}
+        told, parts = [], []
+        follow = adv.follow_up()
+        if follow is not None:
+            parts.append(follow[0][:1].upper() + follow[0][1:])
+            told.append(follow[1])
+        fresh, back = [], []
+        for p in self.plan:
+            if (line is not None and p["n"] == self._line_n) or p["n"] in {k[0] for k in done} or p["kind"] == "loss":
+                continue                      # its corner has been talked about just now, or there is nothing definite to try
+            if self._laps > self.settle and not p["habit"]:
+                continue                      # settled in: one lap's slip is not worth a word
+            how = adv.may_tell(p["n"], p["kind"])
+            if how and len(told) < MAX_PLAN and not (how == "back" and back):
+                (back if how == "back" else fresh).append(p)
+                told.append((p["n"], p["kind"], p["name"], size(p["kind"], by_n[p["n"]]) if p["n"] in by_n else None))
+        if back:
+            name, text = back[0]["name"], self._try(back[0])
+            gone = self.book.say("back", c=name) if self.book else f"{name[:1].upper()}{name[1:]} had been fixed but it's slipping again."
+            parts.append(f"{gone} {text[:1].upper()}{text[1:]}.")
+        if fresh:
+            if self.book is not None:
+                start, do = self.book.say("plan_start"), " and ".join(self._try(p) for p in fresh)
+                parts.append(f"{start} {do if start.endswith(',') else do[:1].upper() + do[1:]}.")
+            else:
+                parts.append(plan_text(self.driver if not parts else "", [p["text"] for p in fresh], self._plans))
+        if parts:
+            note = adv.heard(*told)
+
+            def heard() -> None:
+                self._plans += 1
+                note()
+            out.append(Msg(" ".join(parts), priority=1, expires=30.0, kind="plan", said=heard))
+        adv.save()
+        return out
+
+    def _try(self, p: dict) -> str:
+        """One thing to try, as an instruction with its corner."""
+        key = f"try_{p['kind']}"
+        if self.book is None or (p["kind"].startswith("gear") and not p.get("gear")):
+            return p["text"]
+        from .phrases import BANK
+        if key not in BANK:
+            return p["text"]
+        way = self.book.say(key, c=p["name"], gear=p.get("gear", ""))
+        return way[:1].lower() + way[1:]
+
+    def _lap_words(self, lt: str, lap_time: float, d: float, who: str) -> str:
+        """A lap slower than the reference: compared with it, or with the lap before, not the same comparison every time."""
+        ways = {"lap_off": d}
+        if self._prev_time is not None:
+            step = lap_time - self._prev_time
+            if abs(step) < 5.0:                       # a spin or a slow lap in between is no comparison
+                ways["lap_same" if abs(step) < 0.05 else "lap_gain" if step < 0 else "lap_drop"] = step
+        key = next((k for k in ways if k != "lap_off"), "lap_off") if self._lap_way == "lap_off" else "lap_off"
+        self._lap_way = key
+        return self.book.say(key, lt=lt, d=say_delta(ways[key]), who=who)
+
+    def make_plan(self, notes: list, k: int = 3) -> list:
+        """Up to k things to try on the coming lap, the costliest first: the habits seen lap after lap, then the corners that lost
+        the most last lap."""
+        plan, seen = [], set()
+        for i in self.patterns():
+            if i["corner"] in seen:
+                continue
+            seen.add(i["corner"])
+            plan.append({"n": i["corner"], "name": i["name"], "kind": i["kind"], "text": plan_item(i["tip"], i["name"]), "gear": i.get("ref", ""), "habit": i["cost"] >= 0.05})
+        for n in sorted((n for n in notes if n.delta >= 0.08), key=lambda n: -n.delta):
+            num = n.n or _corner_no(n.corner)
+            if num in seen:
+                continue
+            seen.add(num)
+            plan.append({"n": num, "name": n.corner.replace("corner", "turn"), "kind": TIP_KINDS.get(_tip(n), "loss"),
+                         "text": plan_item(_tip(n), n.corner.replace("corner", "turn")), "habit": False})
+        return plan[:k]
+
+    def _lap_done(self, lap_time: float, ref_time: Optional[float], ref_source: str, best_before: Optional[float],
+                  notes: list) -> list[Msg]:
         """The lap debrief: time, the delta, then the one corner that cost the most, and what to try next lap."""
         self._laps += 1
         out: list[Msg] = []
@@ -127,22 +248,27 @@ class Engineer:
         who = {"leader": "the leader", "coachdave": "your best", "live": "your best",
                "fastest": "the fastest lap"}.get(ref_source, "the reference")
         if ref_source == "fastest" and ref_time and lap_time <= ref_time + 0.05:
-            out.append(Msg(self.pick(f"{lt}. That's the fastest lap of the race!", f"Fastest lap in the race, {lt}. Brilliant.",
+            out.append(Msg(self.book.say("lap_fastest", lt=lt) if self.book else
+                           self.pick(f"{lt}. That's the fastest lap of the race!", f"Fastest lap in the race, {lt}. Brilliant.",
                                      f"{lt}, you've set the fastest lap. Well done."), kind="lap"))
         elif new_best:
-            out.append(Msg(self.pick(f"Good lap. {lt}, new personal best.", f"That's a new best, {lt}. Nice.",
+            out.append(Msg(self.book.say("lap_best", lt=lt) if self.book else
+                           self.pick(f"Good lap. {lt}, new personal best.", f"That's a new best, {lt}. Nice.",
                                      f"{lt}. New best, keep it coming."), kind="lap"))
         elif ref_time:
             d = lap_time - ref_time
             if d < -0.05:
-                out.append(Msg(self.pick(f"{lt}. That's {say_delta(d)} quicker than {who}.",
+                out.append(Msg(self.book.say("lap_up", lt=lt, d=say_delta(d), who=who) if self.book else
+                               self.pick(f"{lt}. That's {say_delta(d)} quicker than {who}.",
                                          f"{lt}, {say_delta(d)} up on {who}. Good.",
                                          f"Nice one, {lt}. {say_delta(d).capitalize()} faster than {who}."), kind="lap"))
             elif d < 0.05:
-                out.append(Msg(self.pick(f"{lt}. Right on {who}'s pace.", f"{lt}, spot on {who}'s pace.",
+                out.append(Msg(self.book.say("lap_level", lt=lt, who=who) if self.book else
+                               self.pick(f"{lt}. Right on {who}'s pace.", f"{lt}, spot on {who}'s pace.",
                                          f"{lt}. That's level with {who}."), kind="lap"))
             else:
-                out.append(Msg(self.pick(f"{lt}. {say_delta(d).capitalize()} off {who}.",
+                out.append(Msg(self._lap_words(lt, lap_time, d, who) if self.book else
+                               self.pick(f"{lt}. {say_delta(d).capitalize()} off {who}.",
                                          f"Lap time {lt}, {say_delta(d)} down on {who}.",
                                          f"{lt}, that's {say_delta(d)} slower than {who}.",
                                          f"{say_delta(d).capitalize()} to find on {who}. {lt}."), kind="lap"))
@@ -191,8 +317,9 @@ class Engineer:
             self.focus_tip = _tip(worst)
             self.focus_kind = None
             num = self.focus or 0
-            # settled in: only a big loss, and not the same corner again within three laps
-            if self._laps <= self.settle or (worst.delta >= BIG_LOSS and self._laps - self._said_lap.get(("debrief", num), -9) >= 3):
+            # not the same corner again within three laps; settled in: only a big loss
+            if (self._laps - self._said_lap.get(("debrief", num), -9) >= REPEAT_LAPS
+                    and (self._laps <= self.settle or worst.delta >= BIG_LOSS)):
                 self._said_lap[("debrief", num)] = self._laps
                 out.append(Msg(self.pick(f"Most of it in {corner}, {say_delta(worst.delta)}. {why}",
                                          f"Biggest loss is {corner}, {say_delta(worst.delta)}. {why}",
@@ -293,7 +420,7 @@ class Engineer:
                 else:
                     continue
                 found.append({"corner": num, "kind": kind, "name": name, "tip": tip, "debrief": deb,
-                              "cost": cost, "laps": len(hits), "gear": mine})
+                              "cost": cost, "laps": len(hits), "gear": mine, "ref": ORD[ref_gear] if ref_gear and ref_gear < len(ORD) else ""})
         return sorted(found, key=lambda i: (-i["cost"], -i["laps"]))
 
     def _recent_ok(self, num: int, kind: str) -> bool:
@@ -306,10 +433,10 @@ class Engineer:
 
     def approaching(self, corner_no: int, name: str) -> list[Msg]:
         """A few seconds before the focus corner: the one thing to do differently."""
-        if corner_no != self.focus or not self.focus_tip:
+        if corner_no != self.focus or not self.focus_tip or self.plan_mode:
             return []
         settled = self._laps > self.settle
-        if self._laps - self._tip_lap.get(corner_no, -9) < (3 if settled else 2):    # every other lap at most: every lap is noise
+        if self._laps - self._tip_lap.get(corner_no, -9) < REPEAT_LAPS:              # every third lap at most: every lap is noise
             return []
         if settled:                       # as needed: only while the last lap still showed the problem
             h = self.history.get(corner_no, [])
@@ -342,29 +469,42 @@ class Engineer:
             text += " " + tip[:1].upper() + tip[1:] + "."
         return Msg(text, priority=1, expires=8.0, kind="guide")
 
+    @staticmethod
+    def turn_call(num: int, where: str = "") -> "Msg":
+        """The turn number before a corner ("Turn one."), from the reference lap's corner map, with where to brake when that is
+        known ("Turn one, brake just after the hundred board."). Always worded the same, so
+        the voice clip is made once per corner and cached; stale (dropped) once the corner is reached."""
+        return Msg(f"Turn {words(num)}{', brake ' + where if where else ''}.", priority=1, expires=4.0, kind="turn")
+
     def line_comment(self, notes: list) -> Optional["Msg"]:
         """After a lap: the one corner where the car was furthest off the reference line, said once, with the numbers.
         Not said for a corner the habit finder is already talking about."""
         worst, off = None, 0.0
         for n in notes:
             o = n.apex_off
+            if self.plan_mode and (("line", n.n) in self._said_lap or (n.n, "apex") in self.advice.items):
+                continue                  # said before: the advice notes follow it up
             if o is not None and abs(o) > off and abs(o) >= WIDE_M and (n.n, "apex") not in self.announced:
                 worst, off = n, abs(o)
         if worst is None:
             return None
-        if self._laps > self.settle and self._laps - self._said_lap.get(("line", worst.n), -9) < 3:
-            return None                   # settled in: not the same corner's line again so soon
+        if self._laps - self._said_lap.get(("line", worst.n), -9) < REPEAT_LAPS:
+            return None                   # not the same corner's line again so soon
         self._said_lap[("line", worst.n)] = self._laps
+        self._line_n = worst.n
         name = self.names.get(worst.n) or worst.corner.replace("corner", "turn")
         across = say_across(off)
         if worst.apex_off < 0:
-            text = self.pick(f"{name.capitalize()}, you were {across} wide of your line at the apex.",
+            text = self.book.say("line_wide", c=name, m=across) if self.book else self.pick(
+                             f"{name.capitalize()}, you were {across} wide of your line at the apex.",
                              f"You ran {across} wide at the apex in {name}.",
                              f"Wide at the apex in {name}, {across} off your best line.")
         else:
-            text = self.pick(f"{name.capitalize()}, you cut inside your line by {across} at the apex.",
+            text = self.book.say("line_tight", c=name, m=across) if self.book else self.pick(
+                             f"{name.capitalize()}, you cut inside your line by {across} at the apex.",
                              f"You were {across} tighter than your best line at the apex in {name}.")
-        return Msg(text, priority=2, expires=25.0, kind="line")
+        said = self.advice.heard((worst.n, "apex", name, None)) if self.plan_mode and worst.apex_off < 0 else None
+        return Msg(text, priority=2, expires=25.0, kind="line", said=said)
 
     def nailed(self, note, now: float) -> Optional["Msg"]:
         """Right after a corner: a short "that's the one" when it matched or beat the reference with none of the known
@@ -440,27 +580,74 @@ class Engineer:
     def battle(self, name: str, loss_where: str, loss: float, gain_where: str, gain: float, net: float) -> Optional["Msg"]:
         """Against the car ahead: where it is taking time, or (when nowhere stands out) where you are quicker."""
         who = first_name(name)
+        self._rivals.add(who)
+        side, where, much = ("loss", loss_where, loss) if loss >= BATTLE_LOSS else ("gain", gain_where, gain)
+        key = ("battle", name, side, where)
+        if not self.recall.due(key, self._laps, much, tol=0.1):       # the same place, and about the same time: they know
+            return None
+        note, times = self.recall.later((key, self._laps, much)), self._battles.get(key, 0)
+
+        def heard() -> None:
+            self._battles[key] = times + 1
+            note()
+        if times and self.recall.said[key][1] - much < 0.1 and much - self.recall.said[key][1] < 0.1:
+            if times > 1 or side == "gain":
+                return None                       # said twice and nothing changed: they know
+            return Msg(self.book.say("battle_still", who=who, where=loss_where, d=say_delta(loss)) if self.book else
+                       f"Still losing it to {who} in {loss_where}, about {say_delta(loss)} a lap.", priority=2, expires=20.0,
+                       kind="gap", said=heard)
         if loss >= BATTLE_LOSS:
-            return Msg(self.pick(f"You're losing most to {who} in {loss_where}, about {say_delta(loss)} a lap.",
+            return Msg(self.book.say("battle_loss", who=who, where=loss_where, d=say_delta(loss)) if self.book else
+                       self.pick(f"You're losing most to {who} in {loss_where}, about {say_delta(loss)} a lap.",
                                  f"{who} is taking {say_delta(loss)} a lap off you through {loss_where}.",
                                  f"{loss_where.capitalize()} is where {who} is getting away, {say_delta(loss)} a lap."),
-                       priority=1, expires=20.0, kind="gap")
+                       priority=1, expires=20.0, kind="gap", said=heard)
         if gain >= BATTLE_LOSS and net < 0:
-            return Msg(self.pick(f"You're the quicker through {gain_where}, {say_delta(gain)} a lap on {who}.",
-                                 f"You're hunting {who} down, best in {gain_where}."), priority=2, expires=20.0, kind="gap")
+            return Msg(self.book.say("battle_gain", who=who, where=gain_where, d=say_delta(gain)) if self.book else
+                       self.pick(f"You're the quicker through {gain_where}, {say_delta(gain)} a lap on {who}.",
+                                 f"You're hunting {who} down, best in {gain_where}."), priority=2, expires=20.0, kind="gap", said=heard)
         return None
+
+    def lap_one(self, now: float, place: int, grid: Optional[int]) -> Msg:
+        """The end of the first lap: where it left us. Its time says nothing, from a standing start in a pack."""
+        n = (grid or place) - place
+        change = f", {'up' if n > 0 else 'down'} {words(abs(n))}" if n else ", where you started" if grid else ""
+        self._last_race = now - 75.0                          # the place was just said: the gaps come a little later
+        return Msg(self.book.say("lap_one", p=place, change=change) if self.book else f"Lap one done. You're P{place}{change}.",
+                   priority=1, expires=15.0, kind="race")
+
+    def _race_words(self, place, gap_ahead, gap_behind, prev_a, ahead, behind) -> str:
+        """Place and gaps, in changing words and order."""
+        cars = []
+        if gap_ahead is not None and gap_ahead < 30:
+            trend = "" if prev_a is None or abs(gap_ahead - prev_a) <= 0.2 else "_away" if gap_ahead > prev_a else "_close" if gap_ahead < 1.5 else "_closing"
+            cars.append(self.book.say("ahead" + trend, who=first_name(ahead) or "the car ahead", g=say_gap(gap_ahead)))
+        if gap_behind is not None and gap_behind < 30:
+            cars.append(self.book.say("behind_gap", who=first_name(behind) or "the car behind", g=say_gap(gap_behind)))
+        spot = [self.book.say("place", p=place)] if place else []
+        return " ".join(cars + spot if cars and self.rng.random() < 0.4 else spot + cars)
 
     # ---- races -----------------------------------------------------------------------------------------------------
     def race(self, now: float, place: int, gap_ahead: Optional[float], gap_behind: Optional[float],
              lap_frac: float, ahead: Optional[str] = None, behind: Optional[str] = None) -> list[Msg]:
         """Position and gaps every couple of minutes, sooner when a car behind gets close or the car ahead comes back."""
         out: list[Msg] = []
+        self._rivals.update(n for n in (first_name(ahead), first_name(behind)) if n)
         prev_b, prev_a = self._last_gap.get("behind"), self._last_gap.get("ahead")
+        if gap_behind is not None and gap_behind > BACK_OFF_S:
+            self._alerted = {k: True for k in self._alerted}          # dropped back: when they return it is news again
+        again = self._alerted.get(behind or "")
         if (gap_behind is not None and gap_behind < 0.6 and (prev_b is None or prev_b >= 0.6)
-                and now - self._last_alert > 25):
+                and now - self._last_alert > 25 and (again is not False or now - self._last_alert > 180)):
             self._last_alert = now
+            self._alerted[behind or ""] = False
             who = first_name(behind)
-            out.append(Msg(self.pick(*((f"{who} is right behind you, within half a second.", f"Pressure from {who}, half a second back.",
+            if again is not None:                                     # they were here before: say so
+                out.append(Msg(self.book.say("behind_back", who=who or "the car behind") if self.book else
+                               f"{who or 'The car behind'} is back on you, within half a second.", priority=0, expires=6.0, kind="gap"))
+            else:
+                out.append(Msg(self.book.say("behind" if who else "behind_unknown", who=who) if self.book else
+                               self.pick(*((f"{who} is right behind you, within half a second.", f"Pressure from {who}, half a second back.",
                                        f"{who} is all over you, defend.") if who else
                                       ("Car behind, within half a second.", "Pressure behind, they're close.",
                                        "Car behind is right with you, defend."))),
@@ -477,9 +664,9 @@ class Engineer:
             if gap_behind is not None and gap_behind < 30:
                 parts.append(f"{first_name(behind)} {say_gap(gap_behind)} behind" if behind
                              else f"gap behind {say_gap(gap_behind)}")
-            text = ", ".join(p for p in parts if p)
+            text = self._race_words(place, gap_ahead, gap_behind, prev_a, ahead, behind) if self.book else ", ".join(p for p in parts if p)
             if text:
-                out.append(Msg(text[0].upper() + text[1:] + ".", priority=1, expires=15.0, kind="race"))
+                out.append(Msg(text[0].upper() + text[1:] + ("" if self.book else "."), priority=1, expires=15.0, kind="race"))
                 self._last_race = now
                 self._last_gap["ahead"] = gap_ahead
         if gap_behind is not None:
@@ -505,11 +692,36 @@ CHECKS = {
 }
 SOFT_BRAKE_PCT = 15.0
 NAILED_DELTA = 0.03        # a corner this close to the reference (or quicker), with no habit showing, is "nailed"
+MAX_PLAN = 2               # things said in one plan: more is not remembered while driving
+BACK_OFF_S = 1.5           # a car behind that dropped this far back and returns is worth another alert
 BATTLE_LOSS = 0.06         # seconds a lap in one segment before the car ahead's gain is worth a call
 BIG_LOSS = 0.25            # settled in: the biggest-loss debrief is only said for a corner that cost at least this
 WIDE_M = 2.0               # metres outside the reference line at the apex
 EARLY_TURN_M = 2.5         # metres inside the reference line before the corner, then wide: turned in early
 LATE_THROTTLE_M = 12.0     # metres later than the reference onto the power
+
+
+def plan_item(tip: str, name: str) -> str:
+    """One thing to try, as an instruction with its corner: "brake a bit later in turn five"."""
+    t = tip.strip().rstrip(".")
+    for lead in ("try to ", "try ", "you can "):
+        if t.lower().startswith(lead):
+            t = t[len(lead):]
+            break
+    return f"{t} {'of' if 'exit' in t else 'in'} {name}"
+
+
+PLAN_STARTS = ("for the upcoming lap, try", "this time round, try", "on this one, try", "this lap, try")
+
+
+def plan_text(driver: str, items: list, count: int = 0) -> str:
+    """The spoken plan: Aaron, for the upcoming lap, try X, Y and Z. `count`: the plans before it, each begins differently."""
+    if not items:
+        return ""
+    start = PLAN_STARTS[count % len(PLAN_STARTS)]
+    start = f"{driver}, {start}" if driver else start[:1].upper() + start[1:]
+    body = items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+    return f"{start} {body}."
 
 
 def say_tenths(t: float) -> str:
@@ -548,6 +760,11 @@ def _reason(note) -> str:
     if "poor exit" in c:
         return "Exit's the problem, focus on the run out."
     return ""
+
+
+# a tip for a corner that lost time -> the habit (CHECKS) it is the same advice as
+TIP_KINDS = {"try to brake a bit later": "brake_early", "try to brake a touch earlier, get it turned": "brake_late",
+             "focus on the exit, early throttle": "throttle", "hit the apex": "apex"}
 
 
 def _tip(note) -> str:

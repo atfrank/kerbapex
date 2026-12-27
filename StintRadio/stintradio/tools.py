@@ -23,6 +23,14 @@ DESCRIPTION = (
     '- {"tool":"compare","a":"last","b":"best","from_m":0,"to_m":4000}: the time difference and speeds of two laps '
     "between two lap distances (use turn distances from the CORNERS facts).\n"
     '- {"tool":"laps"}: the driver\'s saved laps for this track and car, fastest first, and this session\'s laps.\n'
+    '- {"tool":"times","class":"mine|all|<class name>"}: every other car\'s last and best lap from the game\'s timing '
+    "(the FIELD LAP TIMES facts list only the cars near the driver).\n"
+    '- {"tool":"start_fuel","laps":20} or {"tool":"start_fuel","minutes":45}: litres to start a race of that length '
+    "with, from the fuel used per clean qualifying lap, plus a lap in hand.\n"
+    '- {"tool":"leader"}: time lost to the class leader in each sector (the game\'s timing) and in every corner (when '
+    "the leader's lap was recorded).\n"
+    '- {"tool":"weather"}: the rain so far (when it started, how long it lasted), the track wetness trend, and the '
+    "game's forecast if it gives one.\n"
     "Lap distances are metres from the start line. Use at most two lookups, then reply. Prefer the facts when they already "
     "contain the answer."
 )
@@ -115,6 +123,25 @@ def run(svc, req: dict) -> str:
             if log:
                 parts.append("This session: " + ", ".join(f"lap {n} {t:.3f}" for n, t in log[-10:]) + ".")
             return " ".join(parts) or "No laps yet."
+        if name == "times":
+            from .fieldtimes import lookup
+            return lookup(getattr(svc, "snap", None), req.get("class", "mine"))[:MAX_CHARS * 2]
+        if name == "start_fuel":
+            sf = getattr(svc, "start_fuel", None)
+            laps, minutes = float(req.get("laps") or 0), float(req.get("minutes") or 0)
+            if sf is None or sf.rate() is None:
+                return "No clean qualifying or practice lap measured yet, so the fuel use per lap is not known."
+            if not (0 < laps <= 500 or 0 < minutes <= 1440):
+                return "Give the race length: laps or minutes."
+            need = sf.need(laps if 0 < laps <= 500 else 0, minutes if 0 < minutes <= 1440 else 0)
+            return need.fact() if need is not None else "That race length cannot be worked out."
+        if name == "weather":
+            from .weather import report as weather_report
+            return (weather_report(getattr(svc, "weather", None), getattr(svc, "snap", None))
+                    or "No weather readings yet.")[:MAX_CHARS]
+        if name == "leader":
+            from .leadergap import lookup as leader_lookup
+            return leader_lookup(svc)[:MAX_CHARS * 2]
         return f"Unknown tool {name!r}."
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, ZeroDivisionError) as e:
         return f"That lookup failed ({type(e).__name__})."

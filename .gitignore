@@ -23,3 +23,6 @@ wd-format.txt
 client_secret*.json
 *token*.json
 .env
+
+# Which data folder StintRadio uses on this PC
+StintRadio/data_dir.txt

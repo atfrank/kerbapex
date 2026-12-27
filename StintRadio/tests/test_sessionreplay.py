@@ -75,3 +75,31 @@ def test_adapter_registered_and_not_auto():
     from stintradio import sims
     c = sims.get("replay")
     assert c.auto_detect is False and "sample" in c.capabilities
+
+
+def test_the_race_is_found_behind_a_qualifying_session_and_a_grid(tmp_path, monkeypatch):
+    """A recording holds qualifying (two laps) before the race, and the race starts on a grid behind the line: the first lap of the
+    race must not map to the end of the qualifying laps nor to the grid row."""
+    p = tmp_path / "20261101-185847_circuit-zandvoort_gt3.sqlite"
+    c = sqlite3.connect(p)
+    for s in schema_sql():
+        c.execute(s)
+    c.executemany("INSERT INTO meta VALUES (?,?)", [("track", "Z"), ("layout", "M"), ("car", "GT3"), ("driver", "Alex Hartley"), ("started", "1.0")])
+
+    def add(t, typ, laps, dist):
+        c.execute("INSERT INTO frames (t, session_type, completed_laps, lap_distance) VALUES (?,?,?,?)", (t, typ, laps, dist))
+    t = 0.0
+    for lap in range(2):                                        # qualifying: two laps of 2500 m
+        for k in range(50):
+            add(t, 1, lap, 50.0 * k); t += 1
+    for k in range(5):                                          # the grid: 100 m behind the line
+        add(t, 2, 0, 2400.0); t += 1
+    for k in range(50):                                         # the first race lap
+        add(t, 2, 0, 50.0 * k); t += 1
+    c.commit(); c.close()
+    monkeypatch.setattr(sr.R3EReader, "__init__", lambda self: None)
+    r = sr.SessionReplayReader(str(p))
+    assert len(r.ids) == 55                                     # only the race
+    assert r.row_for(-100.0) == 0                               # behind the line: the grid
+    assert r.row_for(0 * sr.LAP + 1000.0) == 5 + 20             # 1000 m into the first race lap
+    assert r.keys == sorted(r.keys)

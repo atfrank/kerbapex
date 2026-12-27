@@ -43,6 +43,7 @@ class DriverTelemetry:
     pit_stops: int
     speed: float                        # m/s
     car_number: int = 0                 # 0 when not known
+    finish_status: int = -1             # -1 unknown, 0 racing, 1 finished, 2 DNF, 3 DNQ, 4 DSQ (the game's own codes)
 
     @property
     def kmh(self) -> float:
@@ -114,20 +115,27 @@ def decode(buf: bytes) -> TelemetryFrame:
         pit, in_pit, stops = struct.unpack_from("<3i", b, 224)
         speed = struct.unpack_from("<f", b, 256)[0]
         number = struct.unpack_from("<i", b, 68)[0]
+        status = struct.unpack_from("<i", b, 132)[0]
         frame.drivers.append(DriverTelemetry(i, name, place, place_class, dist, frac, x, y, z, sector, laps, bool(valid),
                                               prev, best, front, behind, bool(in_pit), stops, speed,
-                                              number if 0 < number < 1000 else 0))
+                                              number if 0 < number < 1000 else 0, status if -1 <= status <= 6 else -1))
     frame.drivers.sort(key=lambda d: d.place if d.place > 0 else 999)
     return frame
 
 
 def wrapped(before: TelemetryFrame, after: TelemetryFrame) -> bool:
     """True if the replay jumped back to its start between two frames. A replay never stops at its end, it loops: the
-    leader's completed laps drop to 0 (a skip past the end does the same). Measured on a qualifying replay: 4 -> 0."""
+    leader's completed laps drop to 0 (a skip past the end does the same). Measured on a qualifying replay: 4 -> 0.
+    The same drivers are compared: in an online race the leader can finish and leave the server, which lowers the most
+    laps in the field without any jump (that cut the 2026-11-17 Monza video short on the last lap)."""
     if not before.drivers or not after.drivers:
         return False
-    laps = lambda f: max(d.laps for d in f.drivers)
-    return laps(after) < laps(before)
+    was = {d.name: d.laps for d in before.drivers}
+    both = [(was[d.name], d.laps) for d in after.drivers if d.name in was]
+    if both:
+        back = sum(1 for a, b in both if b < a)
+        return back * 2 > len(both)               # most of the field lost laps at once: the replay started over
+    return max(d.laps for d in after.drivers) == 0 < max(d.laps for d in before.drivers)
 
 
 if sys.platform != "win32":                  # the shared memory only exists on Windows

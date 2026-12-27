@@ -4,13 +4,15 @@
 # Run from the StintRadio folder via packaging/build.ps1.
 from PyInstaller.utils.hooks import collect_submodules
 
-hidden = collect_submodules("stintradio.sims") + collect_submodules("uvicorn") + collect_submodules("driverdirector") + ["pydantic.deprecated.decorator"]
+hidden = collect_submodules("stintradio.sims") + collect_submodules("uvicorn") + collect_submodules("driverdirector") + ["pydantic.deprecated.decorator", "pycaw", "comtypes"]
 common = dict(
     pathex=["..", "../../DriverDirector"],
     hiddenimports=hidden,
     excludes=["pytest"],
 )
 datas = [("../stintradio/web", "stintradio/web"),
+         ("../stintradio/kokoro_server.py", "stintradio"),      # run by Kokoro's own Python, not imported
+         ("../stintradio/ears.ps1", "stintradio"),
          ("../assets", "assets"),
          ("../plugin", "plugin"),
          ("../docs", "docs"),

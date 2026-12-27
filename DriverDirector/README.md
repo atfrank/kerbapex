@@ -56,6 +56,18 @@ label is just a hint with a mouse-middle icon), so DriverDirector sends that cli
 replay UI/HUD while recording": inlay clips only (default), whole recording, or never. The UI is always
 restored afterwards. Found by reading the game's `Bin/UI.zip` (its web interface source).
 
+## The ending: the game's results screens
+After the main pass the video ends on LMU's own results (`direct.results_panel`: `profile` (default), `replay` or `off`). `profile`
+leaves the replay, goes Online, opens the player banner (the profile), presses View Results on this race's Race History card and
+records the Race Results page (scrolled to the focus driver) and then the Rank Breakdown tab (podium, then the driver and safety rank
+lists); `direct.results_page_s`, `direct.results_breakdown_s`. The card is the number of newer online races (replays with a split
+number) in the library; the profile lists only the three newest, and only the game's own profile (`direct.results_driver`) has one.
+`replay` records the replay's standings panel (final order, then its Timing columns) instead. The menu clicks are plain mouse
+clicks at positions measured at 3440x1440 and scaled by the window height (`gameui.click_game_at`, `scroll_game_at`; the web UI
+needs hover moves before a click, and the previous window is not restored afterwards, which can flip virtual desktops). The clip is a
+separate raw recording joined onto the finished video (`compose` `tail`), so the plan's video times do not change. If the screens
+cannot be reached the video is made without them and a warning says why.
+
 ## Commentary and voice
 
 Lines are written by the Claude CLI using your Claude Code login (no API key), validated (word budget,

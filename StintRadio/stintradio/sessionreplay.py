@@ -71,9 +71,12 @@ def find_session(folder: Path, replay_name: str, minutes: float, place: int, car
             continue
         if car and _slug(car) != _slug(d["car"]):
             continue
-        if d["place"] != place or d["minutes"] < minutes - 1.0:       # the same finish, and a recording at least as long as the replay
+        if d["minutes"] < minutes - 1.0:                              # a recording at least as long as the replay
             continue
-        score = d["minutes"] - minutes                                # a recording also holds the time before the start and after the flag
+        off = abs(d["place"] - place)                                 # the same finish; one place out is accepted when the length agrees
+        if off > 1 or (off == 1 and d["minutes"] - minutes > 0.6):    # (the recording's last standing and the replay's result can differ by one)
+            continue
+        score = d["minutes"] - minutes + off * 100                    # a recording also holds the time before the start and after the flag
         if score < best_score:
             best, best_score = d["path"], score
     return best
@@ -89,11 +92,25 @@ class SessionReplayReader(R3EReader):
         self.db = c
         self.meta = dict(c.execute("SELECT key, value FROM meta"))
         self.cols = [r[1] for r in c.execute("PRAGMA table_info(frames)")]
-        rows = c.execute("SELECT rowid, completed_laps, lap_distance FROM frames ORDER BY rowid").fetchall()
+        rows = c.execute("SELECT rowid, completed_laps, lap_distance, session_type FROM frames ORDER BY rowid").fetchall()
         if not rows:
             raise OSError("that recording has no frames")
+        last_type, start = rows[-1][3], len(rows) - 1
+        while start > 0 and rows[start - 1][3] == last_type:         # a recording can hold practice and qualifying before the race
+            start -= 1
+        rows = rows[start:]
         self.ids = [r[0] for r in rows]
-        self.keys = list(itertools.accumulate((r[1] * LAP + max(0.0, r[2]) for r in rows), max))   # never goes back: a lap line seen twice
+        self.length = max(r[2] for r in rows)                        # about one lap, in metres
+        keys, crossed, best, prev = [], False, -1e18, None
+        for _, laps, dist, _t in rows:
+            if not crossed and prev is not None and dist < prev - self.length / 2:
+                crossed = True                                       # over the start line: the grid is behind us
+            prev = dist
+            k = laps * LAP + max(0.0, dist) if crossed or laps else dist - self.length          # on the grid: metres behind the line
+            best = max(best, k)                                      # never goes back: a lap line seen twice
+            keys.append(best)
+        self.keys = keys
+        self.crossed = False                                         # the replay's player has been seen over the line
         self.driver = (driver or self.meta.get("driver", "")).strip().lower()
         self.row = 0
         self.TURN_SIGN = R3EReader.TURN_SIGN
@@ -101,7 +118,13 @@ class SessionReplayReader(R3EReader):
     # ---- the player's progress, in the replay ---------------------------------------------------------------------
     def progress(self, b: bytes) -> Optional[float]:
         me = self._player_car(self._cars(b))
-        return None if me is None else me["laps"] * LAP + max(0.0, me["dist"])
+        if me is None:
+            return None
+        if not self.crossed:
+            if me["laps"] == 0 and me["dist"] > self.length * 0.8:
+                return me["dist"] - self.length                      # still on the grid, behind the line
+            self.crossed = True
+        return me["laps"] * LAP + max(0.0, me["dist"])
 
     def _player_car(self, cars: list):
         """The driver among the replay's cars: by name (the slot numbers differ from one replay to the next), else the game's own player."""
@@ -139,6 +162,8 @@ class SessionReplayReader(R3EReader):
         self.row = self.row_for(key)
         buf = bytearray(self.rebuild(self.row))
         buf[O["num_cars"]:] = live[O["num_cars"]:]
+        if not struct.unpack_from("<i", buf, O["num_cars"])[0]:          # a replay reports no cars while its records are filled
+            struct.pack_into("<i", buf, O["num_cars"], len(self._cars(live)))
         me = self._me_slot(live)
         if me is not None:
             struct.pack_into("<i", buf, O["slot_id"], me)

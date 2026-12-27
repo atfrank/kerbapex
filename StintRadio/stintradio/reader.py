@@ -103,8 +103,29 @@ class LiveReader:
         return None
 
     def session_info(self) -> Optional[dict]:
-        """Which session this is and whether the car is in the pit lane (RaceRoom only for now)."""
-        return None
+        """Which session this is (type 0 practice, 1 qualifying, 2 race, 3 warm-up, from rFactor 2's session number), laps done, time
+        left, the length of the session and whether the player's car is in the pit lane. None when the game gives nothing."""
+        try:
+            sb = self._read(self.lay.scoring_info, self.lay.structs["ScoringInfoV01"].size)
+            sn = lambda name: _num(sb, self.si[name][0], self.si[name][1])
+            session = sn("mSession")
+            nveh = max(0, min(sn("mNumVehicles"), 104))
+            me = None
+            for k in range(nveh):
+                vb = self._read(self.lay.vehicle_scoring + k * self.vs_size, self.vs_size)
+                if _num(vb, self.vs["mIsPlayer"][0], self.vs["mIsPlayer"][1]):
+                    me = (_num(vb, self.vs["mTotalLaps"][0], self.vs["mTotalLaps"][1]), bool(_num(vb, self.vs["mInPits"][0], self.vs["mInPits"][1])))
+                    break
+            if me is None:
+                return None
+            kind = 2 if session >= 10 else 3 if session == 9 else 1 if session >= 5 else 0
+            end, now = sn("mEndET"), sn("mCurrentET")
+            max_laps = sn("mMaxLaps")
+            return {"type": kind, "iteration": session, "phase": sn("mGamePhase"), "laps": me[0],
+                    "time_left": (end - now) if 0 < end < 1e6 else -1.0, "time_total": end if 0 < end < 1e6 else 0.0,
+                    "max_laps": max_laps if 0 < max_laps < 10_000 else 0, "in_pits": me[1], "pit_state": 0}
+        except (struct.error, TypeError, KeyError, ValueError):
+            return None
 
     def setup(self) -> dict:
         """The driver-adjustable car settings now (brake bias, ABS, ...), where the game shows them; {} if not."""
@@ -191,7 +212,10 @@ class LiveReader:
             car = {"id": vn("mID"), "place": vn("mPlace"), "cls": _text(vb, self.vs["mVehicleClass"][0], 32),
                    "name": _text(vb, self.vs["mDriverName"][0], 32), "me": bool(vn("mIsPlayer")), "dist": vn("mLapDist"), "in_pits": bool(vn("mInPits")),
                    "laps": vn("mTotalLaps"), "penalties": vn("mNumPenalties"), "finish": vn("mFinishStatus"),
-                   "pit_state": vn("mPitState"), "flag": vn("mFlag")}
+                   "pit_state": vn("mPitState"), "flag": vn("mFlag"),
+                   "last": _num(vb, self.vs["mLastLapTime"][0], "double"), "best": _num(vb, self.vs["mBestLapTime"][0], "double"),
+                   "sec_last": self._sectors(vb, "mLastSector1", "mLastSector2", "mLastLapTime"),
+                   "sec_best": self._sectors(vb, "mBestSector1", "mBestSector2", "mBestLapTime")}
             cars.append(car)
             me = car if car["me"] else me
         if me is None:
@@ -206,7 +230,54 @@ class LiveReader:
                 "raining": sn("mRaining"), "wetness": sn("mAvgPathWetness"), "track_len": sn("mLapDist"),
                 "me": me, "cars": cars, "fuel": tn("mFuel"), "fuel_cap": tn("mFuelCapacity"), "wear": wear,
                 "impact_t": tn("mLastImpactET"), "impact_mag": tn("mLastImpactMagnitude"), "lap": tn("mLapNumber"),
-                "tyre": _text(tb, f["mFrontTireCompoundName"][0], 18)}
+                "tyre": _text(tb, f["mFrontTireCompoundName"][0], 18),
+                "car": self._car_state(tb, f, wf),
+                "cloud": sn("mDarkCloud") if "mDarkCloud" in si else None}      # rF2's 0..1 cloud, if the header has it
+
+    @staticmethod
+    def _car_state(tb: bytes, f: dict, wf) -> dict:
+        """The car's condition for the engineer's answers: tyre temperatures, pressures, brake temperatures, flats and lost
+        wheels (FL, FR, RL, RR), dents, lost parts, overheating, the rear compound, virtual energy and the battery. A field
+        the game's header does not have is left out; a read that fails leaves the rest."""
+        out: dict = {}
+
+        def wheel(name: str) -> list:
+            off, typ, n = wf.fields[name]
+            size = L.PRIM[typ][0]
+            vals = []
+            for i in range(4):
+                base = f["mWheel"][0] + i * wf.size + off
+                vals.append([_num(tb, base + k * size, typ) for k in range(n)])
+            return vals
+
+        def one(key, fn):
+            try:
+                out[key] = fn()
+            except (KeyError, struct.error, TypeError, ValueError):
+                pass
+
+        one("tyre_c", lambda: [round(sum(v) / len(v) - 273.15, 1) for v in wheel("mTemperature")])     # Kelvin, across the tread
+        one("tyre_lcr", lambda: [[round(x - 273.15, 1) for x in v] for v in wheel("mTemperature")])  # left, centre, right
+        one("press_kpa", lambda: [round(v[0], 1) for v in wheel("mPressure")])
+        one("brake_c", lambda: [round(v[0] - 273.15, 1) for v in wheel("mBrakeTemp")])   # Kelvin in practice (the header
+        #                                                         says Celsius, but the live game reads ~740 after a straight)
+        one("flat", lambda: [bool(v[0]) for v in wheel("mFlat")])
+        one("wheel_off", lambda: [bool(v[0]) for v in wheel("mDetached")])
+        one("dents", lambda: [_num(tb, f["mDentSeverity"][0] + k, "unsigned char") for k in range(8)])
+        one("overheating", lambda: bool(_num(tb, f["mOverheating"][0], "bool")))
+        one("parts_off", lambda: bool(_num(tb, f["mDetached"][0], "bool")))
+        one("rear_tyre", lambda: _text(tb, f["mRearTireCompoundName"][0], 18))
+        one("ve", lambda: round(_num(tb, f["mVirtualEnergy"][0], f["mVirtualEnergy"][1]), 4))
+        one("battery", lambda: round(_num(tb, f["mBatteryChargeFraction"][0], "double"), 4))
+        return out
+
+    def _sectors(self, vb: bytes, s1: str, s2: str, lap: str) -> list:
+        """Cumulative sector times [end of S1, end of S2, lap] from one scoring record (rFactor 2's mLastSector2 / mBestSector2
+        include sector 1); [] when the game's header has no such field."""
+        try:
+            return [_num(vb, self.vs[n][0], "double") for n in (s1, s2, lap)]
+        except (KeyError, struct.error, TypeError):
+            return []
 
     def race_gaps(self) -> Optional[tuple[int, Optional[float], Optional[float]]]:
         """(place, gap to the car ahead, gap to the car behind) in seconds, in a race; None otherwise. A gap of a lap or

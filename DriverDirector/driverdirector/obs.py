@@ -1,6 +1,7 @@
 """OBS Studio control over obs-websocket v5 (default ws://127.0.0.1:4455)."""
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -25,9 +26,12 @@ class DryRunObs:
         self.log: list[tuple] = []
 
     def connect(self): self.log.append(("connect",))
+    def fresh(self): self.log.append(("fresh",))
     def set_scene(self, name): self.log.append(("scene", name))
     def start_record(self, directory=None): self.log.append(("start", directory))
+
     def stop_record(self) -> str: self.log.append(("stop",)); return ""
+    def record_elapsed(self) -> float: return 0.0
     def status(self) -> dict: return {"connected": False, "recording": False, "dry_run": True}
 
     def refresh_overlay(self, name="DriverDirector Overlay"): self.log.append(("refresh",))
@@ -58,18 +62,74 @@ class Obs:
         return self._c
 
     def set_scene(self, name: str) -> None:
+        self._scene = name
         self._req().set_current_program_scene(name)
 
-    def start_record(self, directory: str | None = None) -> None:
+    def fresh(self) -> None:
+        """Close OBS (it is stuck) and start it again, then wait until it answers and has hooked the game."""
+        import subprocess
+        from . import launcher
+        subprocess.run(["taskkill", "/IM", launcher.OBS_PROCESS, "/F"], capture_output=True, creationflags=0x08000000)
+        time.sleep(5)
+        launcher.launch_obs()
+        self._c = None
+        for _ in range(30):
+            time.sleep(3)
+            try:
+                self.connect()
+                break
+            except Exception:
+                self._c = None
+        time.sleep(20)                               # the game capture needs a moment to hook the game again
+        if getattr(self, "_scene", None):
+            self._req().set_current_program_scene(self._scene)
+            time.sleep(1)
+
+    def _begin(self, d: str | None, wait: float) -> bool:
         c = self._req()
-        d = directory or self.cfg.output_dir
+        if c.get_record_status().output_active:
+            c.stop_record()   # a run that was killed left OBS recording; it would refuse the new folder
+            time.sleep(3)
         if d:
             Path(d).mkdir(parents=True, exist_ok=True)
-            c.set_record_directory(d)
+            for attempt in range(12):                # OBS refuses a new folder while it is still closing the last file
+                try:
+                    c.set_record_directory(d)
+                    break
+                except Exception:
+                    if attempt == 11:
+                        raise
+                    time.sleep(2.5)
         c.start_record()
+        end = time.monotonic() + wait
+        while time.monotonic() < end:                # make sure frames really reach the file: a start can hang
+            time.sleep(2.5)
+            try:
+                s = c.get_record_status()
+                if s.output_active and s.output_bytes > 0:
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def start_record(self, directory: str | None = None) -> None:
+        d = directory or self.cfg.output_dir
+        for attempt in range(3):
+            try:
+                if self._begin(d, 45.0):
+                    return
+            except Exception as e:
+                print(f"obs: {e}", flush=True)
+            print("obs: recording did not start, restarting OBS", flush=True)
+            self.fresh()                        # stopping and starting a hung recording crashes OBS: restart it instead
+        raise RuntimeError("OBS would not start recording")
 
     def stop_record(self) -> str:
         return self._req().stop_record().output_path
+
+    def record_elapsed(self) -> float:
+        """Seconds of the file being recorded, by OBS's own count: where its time 0 was."""
+        return float(self._req().get_record_status().output_duration) / 1000.0
 
     def set_capture_crop(self, scene: str, source: str, top: float = 0.0, bottom: float = 0.0,
                          left: float = 0.0, right: float = 0.0) -> dict:

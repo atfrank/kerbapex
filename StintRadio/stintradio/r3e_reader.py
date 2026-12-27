@@ -38,7 +38,9 @@ O = dict(version_major=0, version_minor=4, paused=20, menus=24, replay=28, garag
          steer=1524, ffb=328, g_local=296, tyre_temp=1744, sectors_prev=1088, wear=1680, tyre_front=1840, num_cars=2008)
 # driver-record offsets, from the start of one record
 D = dict(name=0, class_id=68, model_id=72, slot_id=92, finish=128, place=132, place_class=136, dist=140,
-         completed=164, in_pit=224, penalties_time=232, delta_front=212, delta_behind=216, speed=252)
+         completed=164, in_pit=224, penalties_time=232, delta_front=212, delta_behind=216, speed=252,
+         lap_prev=196, lap_best=208)     # the last of sector_time_previous_self[3] / sector_time_best_self[3] (cumulative, so the whole
+                                         # lap; measured in game by DriverDirector's raceroom_telemetry, which counts from 4 bytes earlier)
 
 CONTROL_PLAYER = 0
 PHASE_CHECKERED = 6
@@ -160,15 +162,20 @@ class R3EReader:
         out = []
         n = max(0, min(struct.unpack_from("<i", b, O["num_cars"])[0], MAX_DRIVERS))
         me_slot = struct.unpack_from("<i", b, O["slot_id"])[0]
-        for k in range(n):
+        for k in range(n or MAX_DRIVERS):             # a replay can report no cars at all while its records are filled: go by the names
             o = DRIVERS_AT + k * RECORD
+            if not n and len(_text(b[o:o + 64])) < 2:
+                continue
             g = lambda name, fmt="i": struct.unpack_from("<" + fmt, b, o + D[name])[0]
             slot = g("slot_id")
             out.append({"id": slot, "name": _text(b[o:o + 64]), "cls": self.class_name(g("class_id")),
                         "place": g("place"), "place_class": g("place_class"), "me": slot == me_slot,
                         "dist": g("dist", "f"), "laps": g("completed"), "in_pits": bool(g("in_pit")),
                         "gap_front": g("delta_front", "f"), "gap_behind": g("delta_behind", "f"),
-                        "finish": g("finish"), "speed": g("speed", "f")})
+                        "finish": g("finish"), "speed": g("speed", "f"),
+                        "last": g("lap_prev", "f"), "best": g("lap_best", "f"),
+                        "sec_last": list(struct.unpack_from("<3f", b, o + D["lap_prev"] - 8)),
+                        "sec_best": list(struct.unpack_from("<3f", b, o + D["lap_best"] - 8))})
         return out
 
     def standings(self) -> tuple[int, list[dict]]:
@@ -253,14 +260,33 @@ class R3EReader:
                 "max_laps": laps if laps > 0 else 1_000_000,
                 "phase": 0, "yellow_state": 0,
                 "sector_flags": [max(0, struct.unpack_from("<i", b, O["sector_yellow"] + 4 * k)[0]) for k in range(3)],
-                "raining": 0.0, "wetness": 0.0, "track_len": f("layout_length"),
+                "raining": 0.0, "wetness": 0.0, "weather_data": False, "track_len": f("layout_length"),
                 "me": me, "cars": cars, "fuel": f("fuel"), "fuel_cap": f("fuel_cap"),
                 "wear": [f_ for f_ in struct.unpack_from("<4f", b, O["wear"])],
                 "impact_t": 0.0, "impact_mag": 0.0, "lap": i("completed") + 1, "tyre": "",
                 "stops": struct.unpack_from("<i", b, 920)[0],
                 "pit_window": tuple(struct.unpack_from("<3i", b, 836)),          # status, start, end (the game's own units)
                 "pit_min_s": struct.unpack_from("<f", b, 924)[0], "last_stop_s": struct.unpack_from("<f", b, 908)[0],
-                "game_fuel_per_lap": f("fuel_lap")}
+                "game_fuel_per_lap": f("fuel_lap"),
+                "pit_menu": tuple(struct.unpack_from("<12i", b, 856)),   # pit_menu_state_0..11 (r3e_fields): -1 n/a, 0 off, 1 ticked
+                **self._tyre_window(b)}
+
+    @staticmethod
+    def _tyre_window(b: bytes) -> dict:
+        """Each tyre's tread temperature (the average of inner, middle and outer) and the game's own working window
+        (cold, hot), from r3e_fields' tire_temp_<i>_current_temp_0..2, _cold_temp and _hot_temp (24 bytes a tyre from
+        1744). {} when the game gives no window (a car without tyre data reads 0 or -1)."""
+        try:
+            tread, band = [], []
+            for k in range(4):
+                inner, mid, outer, _opt, cold, hot = struct.unpack_from("<6f", b, O["tyre_temp"] + 24 * k)
+                tread.append(round((inner + mid + outer) / 3, 1))
+                band.append((round(cold, 1), round(hot, 1)))
+        except struct.error:
+            return {}
+        if not all(0 < c < h for c, h in band):
+            return {}
+        return {"tyre_tread_c": tread, "tyre_band_c": band}
 
 
 def available() -> bool:

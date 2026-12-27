@@ -160,6 +160,16 @@ def create_app(s: Settings) -> FastAPI:
             return out
         return {"status": "waiting for the game" if live["waiting"] else "stopped"}
 
+    @app.get("/api/brake")
+    def brake():
+        """The next braking point, for the overlay's braking guide (asked up to ten times a second)."""
+        from . import brakeguide
+        svc = live["svc"]
+        if not svc:
+            return {"on": False}
+        svc.brake_guide_asked = time.monotonic()          # an overlay window that can show it is up
+        return brakeguide.view(svc)
+
     @app.get("/api/track")
     def track():
         """The drawing behind the race page's track map; {} until there is one."""
@@ -217,6 +227,33 @@ def create_app(s: Settings) -> FastAPI:
     def overlay_page():
         """The compact map, delta and sectors for the window laid over the game (python -m stintradio overlay)."""
         return FileResponse(WEB / "overlay.html", headers={"Cache-Control": "no-store"})
+
+    frames = {"maker": None}
+
+    @app.get("/api/overlay.bgra")
+    def overlay_pixels(w: int = 826, h: int = 541):
+        """The native overlay's current picture as raw premultiplied BGRA (see overlay_native.html); a Windows-only drawing."""
+        from fastapi.responses import Response
+        try:
+            from .overlay_frame import FrameMaker
+            if frames["maker"] is None:
+                frames["maker"] = FrameMaker()
+            fw, fh, px, blank = frames["maker"].frame(race, track, overlay, w, h)
+        except Exception as e:
+            import traceback
+            try:
+                with open(data_dir() / "overlay_frame.log", "a", encoding="utf-8") as f:
+                    f.write(time.strftime("%H:%M:%S ") + traceback.format_exc() + "\n")
+            except OSError:
+                pass
+            frames["maker"] = None                       # start from a clean picture next time
+            raise HTTPException(501, f"the native overlay's picture could not be drawn ({type(e).__name__}: {e})")
+        return Response(px, media_type="application/octet-stream", headers={"Cache-Control": "no-store", "X-W": str(fw), "X-H": str(fh), "X-Blank": "1" if blank else "0"})
+
+    @app.get("/overlay_native")
+    def overlay_native_page():
+        """The native overlay's picture in a web page, for a browser source in OBS (the Studio videos)."""
+        return FileResponse(WEB / "overlay_native.html", headers={"Cache-Control": "no-store"})
 
     @app.get("/trackmap.js")
     def trackmap_js():

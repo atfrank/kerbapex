@@ -38,7 +38,7 @@ def main(job_path: str) -> int:
             kw["audio_prompt_path"] = voice
             current = voice
         wav = model.generate(line["text"], exaggeration=line.get("exaggeration", 0.5),
-                             cfg_weight=job.get("cfg_weight", 0.5), temperature=job.get("temperature", 0.8), **kw)
+                             cfg_weight=line.get("cfg_weight", job.get("cfg_weight", 0.5)), temperature=job.get("temperature", 0.8), **kw)
         torchaudio.save(line["out"], wav.cpu(), model.sr)
         # leading "\n" keeps the marker on its own line even amid progress-bar text on the shared stream
         print(f"\nDONE {i} {time.time() - t:.1f} audio={wav.shape[-1] / model.sr:.1f}s", flush=True)

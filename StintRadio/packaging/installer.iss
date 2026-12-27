@@ -1,6 +1,6 @@
 ; Inno Setup script: builds release\KerbApex-Setup-<version>.exe from dist\KerbApex. Run via packaging\build.ps1.
 #ifndef AppVersion
-  #define AppVersion "1.0.0-rc.2"
+  #define AppVersion "1.0.0-rc.3"
 #endif
 #ifndef DistDir
   #define DistDir "..\dist"

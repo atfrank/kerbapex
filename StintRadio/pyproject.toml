@@ -1,10 +1,11 @@
 [project]
 name = "stintradio"
-version = "1.0.0rc2"
+version = "1.0.0rc3"
 description = "A race engineer on the radio while you drive Le Mans Ultimate: braking countdowns, lap debriefs, habit coaching and race gaps"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi", "uvicorn[standard]", "pydantic",
+  "pycaw; sys_platform == 'win32'",   # per-program volume: the game is turned down while the engineer speaks
   "driverdirector",               # shared telemetry, driving analysis, ffmpeg and ElevenLabs helpers (installed from ../DriverDirector)
 ]
 
@@ -18,7 +19,7 @@ stintradio = "stintradio.__main__:main"
 include = ["stintradio*"]
 
 [tool.setuptools.package-data]
-stintradio = ["web/**/*"]
+stintradio = ["web/**/*", "*.ps1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

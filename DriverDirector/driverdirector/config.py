@@ -5,7 +5,7 @@ import json
 import os
 import re
 from pathlib import Path
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 def data_dir() -> Path:
@@ -44,6 +44,11 @@ class DetectSettings(BaseModel):
 
 
 class DirectSettings(BaseModel):
+    @field_validator("results_panel", mode="before")
+    @classmethod
+    def _results_mode(cls, v):                       # older settings files hold true/false
+        return "profile" if v is True else "off" if v is False else v
+
     focus_driver: str = ""
     pace: str = "patient"              # patient | urgent
     max_inlays: int = 8
@@ -66,6 +71,11 @@ class DirectSettings(BaseModel):
     inlay_corner: str = "top_right"    # top_left | top_right | bottom_left | bottom_right
     play_latency: float = 0.3          # seconds between the play command and the replay moving
     overlay_delay_s: float = 0.0       # hold the leaderboard/overlay back by this much behind the picture (tuning)
+    results_panel: str = "profile"     # how the video ends: "profile" = the game's Race Results page and Rank Breakdown (menu: Online,
+    #                                    profile, Race History, View Results); "replay" = the replay's own standings panel; "off"
+    results_page_s: float = 5.0        # seconds each page of the results stays on screen
+    results_breakdown_s: float = 22.0  # seconds for the Rank Breakdown (it plays the podium, then settles on the rank lists)
+    results_driver: str = "Aaron Frank"    # whose profile the game is signed in with: the profile ending is only made for this driver
     exit_replay_after_record: bool = True   # leave the replay when recording ends, to free RAM for the voice
     hide_game_ui: str = "all"          # hide LMU's replay UI/HUD (our overlay replaces it): all | clips | off
     require_hidden_ui: bool = True     # refuse to start recording if the UI cannot be hidden (else only warn)
@@ -204,6 +214,7 @@ class RaceRoomSettings(BaseModel):
     """The RaceRoom Racing Experience mode: a broadcast-style video of a replay (cameras cycled with the replay's own keys,
     no live race data), made without commentary."""
     process: str = "RRRE64.exe"
+    window_mode: int | None = 2        # the game's display mode during a run (full screen); the user's own is put back after
     driver: str = ""                   # the video is about this driver (a race replay's header lists the whole grid)
     scene: str = "RaceRoom"                       # OBS scene with a game capture of the RaceRoom window
     capture_source: str = "RaceRoom Capture"
@@ -215,7 +226,12 @@ class RaceRoomSettings(BaseModel):
     # in a box in the top right corner, other views (the replay is played twice; `weights` above is only used with --no-inset).
     inset: bool = True
     main_weights: dict[str, int] = {"driving": 1}
-    inset_weights: dict[str, int] = {"external": 2, "cycle": 3}
+    # The box may show every camera but the one in the main picture (user, 2026-11-15): the trackside cameras, the ten
+    # onboard cameras and the driving group's Hood, Nose and Chase.
+    inset_weights: dict[str, int] = {"external": 2, "cycle": 3, "onboard": 3, "driving": 2}
+    # Which cameras of a group the box uses (driving: 1 Hood, 2 Nose, 3 Chase, 4 Cockpit; onboard: 1 to 10). The main
+    # picture's own camera is always left out.
+    inset_angles: dict[str, list[int]] = {"driving": [1, 2, 3], "onboard": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]}
     inset_size: float = 0.30                      # width of the box as a fraction of the picture
     shot_s: float = 16.0                          # seconds a camera holds (each varies by +-20%)
     min_shot: float = 8.0
@@ -224,7 +240,20 @@ class RaceRoomSettings(BaseModel):
     fade_s: float = 1.5                           # fade from and to black
     t_start: float = 0.0                          # replay seconds to skip at the start
     t_end: float | None = None                    # replay second to stop at (None = the whole replay)
-    title_template: str = "{driver} | {track} {session} | RaceRoom Racing Experience"
+    # A race replay's header length ends before the driver crosses the line (2026-11-16: every video stopped on the last
+    # lap). So a whole replay plays on past it, until the driver has finished (telemetry) plus `after_finish_s`, the replay
+    # wraps to its start, or `overrun_s` more seconds have gone by.
+    overrun_s: float = 360.0
+    after_finish_s: float = 20.0
+    # Live race commentary written from the telemetry of the first pass (Claude) and voiced after the game is closed.
+    commentary: bool = True
+    commentary_engine: str = "chatterbox"         # the voice engine for these videos (the user asked for Chatterbox)
+    # The voice family for these videos: calm, excited and overexcited clips of the same speaker, picked to match each moment.
+    # (commentary.voice names one clip, "british-female-normal", so every line was read in the calm tone.) "" = commentary.voice
+    commentary_voice: str = "british-female"
+    # {day} is the race day of the week (1 to 7) counted from `week_start`; {week} counts the weeks since then.
+    title_template: str = "{driver} | {track} {session} | Race Day {day} | RaceRoom Racing Experience"
+    week_start: str = "2026-11-16"     # a day the weekly tracks changed (race day 1); every 7th day after is day 1 again
     tags: list[str] = ["RaceRoom", "RaceRoom Racing Experience", "R3E", "sim racing", "replay"]
     # The leaderboard and stats overlay (the LMU overlay page, fed from RaceRoom's telemetry while the replay plays).
     overlay: bool = True

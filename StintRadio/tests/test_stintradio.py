@@ -437,16 +437,16 @@ def test_app_routes():
     assert "StintRadio" in c.get("/").text
 
 
-def test_reminder_is_said_every_other_lap_at_most():
+def test_reminder_is_said_every_third_lap_at_most():
     from stintradio.engineer import Engineer
     e = Engineer(seed=1)
     e.focus, e.focus_tip = 5, "brake later"
-    e._laps = 3
+    e._laps = 1
     assert e.approaching(5, "corner five")
     assert e.approaching(5, "corner five") == []
+    for e._laps in (2, 3):
+        assert e.approaching(5, "corner five") == []
     e._laps = 4
-    assert e.approaching(5, "corner five") == []
-    e._laps = 5
     assert e.approaching(5, "corner five")
 
 
@@ -540,22 +540,77 @@ def test_rain_and_wet_track_and_tyre_wear_either_direction():
         assert any("half gone" in m.text for m in out) and any("rear right" in m.text or "front left" in m.text for m in out)
 
 
-def test_faster_class_car_closing_from_behind_is_called_once():
+def _traffic_run(rw, *, gap0=200.0, closing=10.0, my_v=50.0, secs=6, t0=10.0, car=None, me=None, gaps=None):
+    """Feed one snapshot a second: we drive at my_v m/s, the other car starts gap0 m behind and gains `closing` m/s
+    (or follows the explicit `gaps` list). Returns the traffic calls."""
+    out = []
+    gaps = gaps or [gap0 - closing * k for k in range(secs)]
+    for k, g in enumerate(gaps):
+        d = 1000.0 + my_v * k
+        c = {"id": 2, "place": 4, "cls": "Hypercar", "me": False, "dist": (d - g) % 5000.0, "in_pits": False,
+             "laps": 0, "finish": 0}
+        c.update(car or {})
+        s = _snap(t=t0 + k, cars=[c], me=dict({"dist": d}, **(me or {})))
+        s["me"]["cls"] = (me or {}).get("cls", "LMGT3")
+        s["me"]["place"] = (me or {}).get("place", 9)
+        out += [m for m in rw.update(s) if m.kind == "traffic"]
+    return out
+
+
+def test_faster_class_car_closing_from_behind_is_called_once_with_class_place_and_gap():
     from stintradio.racewatch import RaceWatch
     rw = RaceWatch()
-    gt = {"id": 2, "place": 9, "cls": "LMGT3", "me": False, "dist": 700.0, "in_pits": False}
-    me_d = 1000.0
-    s1 = _snap(t=10.0, cars=[gt])
-    s1["me"]["dist"] = me_d
-    rw.update(s1)
-    gt2 = dict(gt, dist=gt["dist"] + 30)              # 30 m closed in the second: gap 270 m, closing 30 m/s
-    s2 = _snap(t=11.0, cars=[gt2])
-    s2["me"]["dist"] = me_d
-    out = rw.update(s2)
-    assert len(out) == 1 and out[0].priority == 0 and "LMGT3" in out[0].text
-    s3 = _snap(t=12.0, cars=[dict(gt, dist=gt["dist"] + 60)])
-    s3["me"]["dist"] = me_d
-    assert not rw.update(s3)
+    out = _traffic_run(rw, gap0=200.0, closing=10.0, secs=8)       # 60 m/s behind us at 50 m/s
+    assert len(out) == 1 and out[0].priority == 0
+    text = out[0].text
+    assert text.startswith("Hypercar car, P4,") and "behind and closing" in text
+    assert "about three seconds" in text                           # 4th reading: 170 m at 60 m/s
+    assert not _traffic_run(rw, gap0=100.0, closing=10.0, secs=5, t0=20.0)   # once a minute per car
+
+
+def test_traffic_not_called_when_too_far_back_for_the_stated_gap():
+    from stintradio.racewatch import RaceWatch
+    out = _traffic_run(RaceWatch(), gap0=400.0, closing=10.0, secs=8)       # 330 m at 60 m/s: 5.5 s, over three
+    assert not out
+    rw = RaceWatch(traffic_gap=6.0)
+    assert _traffic_run(rw, gap0=400.0, closing=10.0, secs=8)
+
+
+def test_traffic_not_called_for_own_class_or_unknown_class():
+    from stintradio.racewatch import RaceWatch
+    assert not _traffic_run(RaceWatch(), car={"cls": "LMGT3"}, secs=8)
+    assert not _traffic_run(RaceWatch(), car={"cls": " lmgt3 "}, secs=8)    # same class, written differently
+    assert not _traffic_run(RaceWatch(), car={"cls": ""}, secs=8)
+    assert not _traffic_run(RaceWatch(), me={"cls": ""}, secs=8)
+
+
+def test_traffic_not_called_for_a_car_ahead_alongside_in_pits_finished_or_without_a_place():
+    from stintradio.racewatch import RaceWatch
+    assert not _traffic_run(RaceWatch(), gaps=[-50.0 - 10 * k for k in range(8)])      # ahead of us, pulling away
+    assert not _traffic_run(RaceWatch(), gaps=[8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0])     # already alongside
+    assert not _traffic_run(RaceWatch(), car={"in_pits": True}, secs=8)
+    assert not _traffic_run(RaceWatch(), car={"finish": 1}, secs=8)
+    assert not _traffic_run(RaceWatch(), car={"place": 0}, secs=8)
+
+
+def test_traffic_needs_steady_gaining_not_a_blip():
+    from stintradio.racewatch import RaceWatch
+    assert not _traffic_run(RaceWatch(), gaps=[150.0, 120.0], secs=2)                 # one fast second is not enough
+    assert not _traffic_run(RaceWatch(), gaps=[150.0, 140.0, 145.0, 135.0, 140.0, 130.0, 135.0])   # see-saw
+    assert not _traffic_run(RaceWatch(), gaps=[150.0, 149.5, 149.0, 148.5, 148.0, 147.5])         # just following
+    assert not _traffic_run(RaceWatch(), gaps=[150.0, 140.0, 4000.0, 3990.0, 140.0, 130.0, 120.0])  # a jump: starts over
+
+
+def test_traffic_needs_the_quicker_lap_when_both_lap_times_are_known():
+    from stintradio.racewatch import RaceWatch
+    assert not _traffic_run(RaceWatch(), car={"last": 101.0}, me={"last": 100.0}, secs=8)    # slower lap: a blip
+    assert _traffic_run(RaceWatch(), car={"last": 95.0}, me={"last": 100.0}, secs=8)
+    assert _traffic_run(RaceWatch(), car={"last": -1.0}, me={"last": 100.0}, secs=8)         # unknown: gap decides
+
+
+def test_traffic_ignored_while_we_are_in_the_pits():
+    from stintradio.racewatch import RaceWatch
+    assert not _traffic_run(RaceWatch(), me={"in_pits": True}, secs=8)
 
 
 # ---- push-to-talk and asking the engineer -------------------------------------------------------------------------
@@ -1067,7 +1122,7 @@ def test_voice_command_stops_and_starts_corner_coaching(tmp_path):
     from stintradio.engineer import Msg
     svc = LiveService(str(tmp_path))
     spoken = []
-    svc.radio = NS(submit=lambda text, cb: spoken.append(text))
+    svc.radio = NS(submit=lambda text, cb, failed=None: spoken.append(text))
     svc.speaker = NS(epoch=0, interrupt=lambda: None)
     svc.coaching = False
     svc._radio(Msg("Turn three, fast right.", kind="guide"))
@@ -1364,7 +1419,7 @@ def test_tips_flag_front_lockups_and_find_the_slow_corner(tmp_path):
 
 def test_engineer_uses_the_other_drivers_first_names():
     from stintradio.engineer import Engineer, first_name
-    assert first_name("Ian Atkinson") == "Ian" and first_name("IAN ATKINSON") == "Ian" and first_name("speedy#42") == "speedy"
+    assert first_name("Ian Atkinson") == "Ian" and first_name("IAN ATKINSON") == "Ian" and first_name("speedy#42") == "Speedy"
     e = Engineer(seed=1)
     out = e.race(0.0, 8, 1.8, 0.4, 0.3, "Ian Atkinson", "Martin Dwyer")
     assert any("Martin" in m.text for m in out if m.kind == "gap")
@@ -1643,3 +1698,14 @@ def test_overlay_windows_take_over_a_layout_set_from_the_control_panel():
     assert not lay.adopt(default, now=lay.quiet_until + 9)                   # never while the user drags it
     assert clean_geom({"anchor": "nowhere", "w": 1, "h": 1, "dx": 0, "dy": 0}) is None
     assert clean_geom({"anchor": "top-left", "w": 99999, "h": 5, "dx": -4, "dy": "7"}) == {"anchor": "top-left", "w": 1800, "h": 160, "dx": 0, "dy": 7}
+
+
+def test_the_lap_plan_comes_at_the_lap_start_and_the_corner_calls_stop():
+    from stintradio.engineer import Engineer
+    e = Engineer(driver="Aaron", plan_mode=True)
+    for lap in (1, 2):
+        msgs = e.lap_done(104.0, 103.0, "leader", None, [_note(lap, 4, 0.25, my_gear=3, ref_gear=2), _note(lap, 7, 0.2)])
+    plan = [m for m in msgs if m.kind == "plan"]
+    assert len(plan) == 1 and plan[0].text.startswith("Aaron, for the upcoming lap, try ")
+    assert "second gear in" in plan[0].text and not any(m.kind in ("habit", "debrief") for m in msgs)
+    assert e.approaching(4, "corner four") == []

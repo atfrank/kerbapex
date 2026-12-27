@@ -37,16 +37,25 @@ GAME_EXES = {"RaceRoom": "RRRE64.exe", "Le Mans Ultimate": "Le Mans Ultimate.exe
 FIELDS = [
     ("live", "game", "Game", "choice", ["auto", "raceroom", "lmu"]),
     ("live", "driver_name", "Your name for the engineer", "text", None),
-    ("live", "voice_engine", "Voice", "choice", ["elevenlabs", "windows"]),
+    ("live", "engineer_name", "The engineer's name", "text", None),
+    ("live", "voice_engine", "Voice", "choice", ["elevenlabs", "kokoro", "qwen", "windows"]),
     ("live", "voice_boost_db", "Voice loudness (dB)", "number", None),
     ("live", "style", "Style", "choice", ["engineer", "countdown"]),
     ("live", "talk", "How much it says", "choice", ["quiet", "normal", "chatty"]),
+    ("live", "ptt_auto_stop", "Push-to-talk stops when you stop talking", "check", None),
+    ("live", "lively", "Lively engineer (varied lines)", "check", None),
     ("live", "countdown", "Braking countdown", "choice", ["focus", "all", "off"]),
+    ("live", "brake_guide", "Braking guide on the overlay", "check", None),
     ("live", "coach_laps", "Full coaching laps", "number", None),
     ("live", "briefing", "Briefing before a session", "check", None),
     ("live", "corner_guide", "Corner-guide laps", "number", None),
+    ("live", "brake_calls", "Spoken braking calls", "check", None),
+    ("live", "turn_calls", "Call turn numbers", "check", None),
+    ("live", "brake_marks", "Call braking boards and landmarks", "check", None),
     ("live", "reference", "Race reference", "choice", ["leader", "best"]),
     ("live", "radio_effect", "Team-radio sound", "check", None),
+    ("live", "natural_pacing", "Natural voice pacing", "check", None),
+    ("live", "listen", "Always listen for the engineer's name", "check", None),
     ("live", "ptt", "Push-to-talk questions", "check", None),
     ("live", "ptt_button", "Push-to-talk button", "text", None),
     ("live", "lan", "Laptop race page (LAN)", "check", None),
@@ -240,6 +249,10 @@ class Panel(tk.Tk):
                selectbackground=[("readonly", "#1a2030")], selectforeground=[("readonly", TEXT)], background=[("active", "#2a3350")])
         st.configure("TEntry", fieldbackground="#1a2030", foreground=TEXT, insertcolor=TEXT)
         st.configure("TSpinbox", fieldbackground="#1a2030", foreground=TEXT, arrowcolor=TEXT)
+        st.configure("Treeview", background="#0d111a", fieldbackground="#0d111a", foreground=TEXT, rowheight=26, borderwidth=0)
+        st.map("Treeview", background=[("selected", ACCENT)], foreground=[("selected", "#fff")])
+        st.configure("Treeview.Heading", background="#1d2433", foreground=TEXT, relief="flat", padding=(8, 5), font=("Segoe UI", 10, "bold"))
+        st.map("Treeview.Heading", background=[("active", "#2a3350")])
         self.option_add("*TCombobox*Listbox.background", "#1a2030")
         self.option_add("*TCombobox*Listbox.foreground", TEXT)
 
@@ -527,8 +540,7 @@ class Panel(tk.Tk):
             self.say("The overlay is already running.")
             return
         self._hold(self.b_ov_on, self.b_all)
-        game = {"Le Mans Ultimate": "lmu"}.get(next((n for n, v in self.status.get("games", {}).items() if v), ""), "raceroom")
-        self._spawn(overlay_command(game, engine=self.engine.get(), port=self.settings.port))
+        self._spawn(overlay_command("auto", engine=self.engine.get(), port=self.settings.port))
         self.say("Overlay started: it appears over the game window (windowed or borderless mode).")
 
     def stop_overlay(self) -> None:

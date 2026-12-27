@@ -18,6 +18,7 @@ class SimAdapter:
     capabilities: frozenset = frozenset({C.SAMPLE})
     TURN_SIGN = 0                            # +1 / -1: which direction of heading change in x/z is a left turn; 0 = work it out
     auto_detect = True                       # may "auto" pick this sim when its live data is present?
+    exe = ""                                 # the game's program ("RRRE64.exe"): lets "auto" tell a running sim from an installed one
     contract = C.CONTRACT_VERSION            # the contract version the adapter was written for
 
     # ---- finding and opening the sim -------------------------------------------------------------------------------

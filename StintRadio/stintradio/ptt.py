@@ -6,12 +6,14 @@ The button is read by polling (GetAsyncKeyState, or winmm for a wheel button), s
 needs no hook or extra package."""
 from __future__ import annotations
 
+import math
 import re
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from array import array
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -56,6 +58,34 @@ def microphones(ff: str, run=subprocess.run) -> list[str]:
     return re.findall(r'"([^"]+)"\s*\(audio\)', r.stderr or "")
 
 
+class Talk:
+    """Has the driver finished the question? Fed the loudness of each FRAME_S of the recording; the room's own noise is what
+    the quietest tenth sounds like, so it needs no setting per microphone."""
+    FRAME_S, PAUSE_S, SPEECH_S = 0.03, 0.9, 0.35
+    ABOVE, LEAST = 10.0, -55.0                   # dB over the noise, and never lower than this, to count as talk
+
+    def __init__(self):
+        self.db: list[float] = []
+
+    def feed(self, db: float) -> bool:
+        self.db.append(max(db, -90.0))
+        noise = sorted(self.db)[len(self.db) // 10]
+        limit = max(noise + self.ABOVE, self.LEAST)
+        loud = [x > limit for x in self.db]
+        talk = [sum(loud[max(0, i - 4):i + 1]) >= 3 for i in range(len(loud))]        # a click of a paddle is not talk
+        if sum(talk) * self.FRAME_S < self.SPEECH_S:
+            return False
+        last = max(i for i, x in enumerate(talk) if x)
+        return (len(talk) - 1 - last) * self.FRAME_S >= self.PAUSE_S
+
+
+def loudness(pcm: bytes) -> float:
+    """dB of 16-bit samples (0 = as loud as it goes)."""
+    a = array("h", pcm[:len(pcm) // 2 * 2])
+    rms = math.sqrt(sum(x * x for x in a) / len(a)) if a else 0.0
+    return 20 * math.log10(rms / 32768) if rms else -90.0
+
+
 class Recorder:
     """ffmpeg capturing the microphone to a 16 kHz mono wav while it runs."""
 
@@ -63,6 +93,20 @@ class Recorder:
         self.ff, self.mic, self.popen, self.run = ff, mic, popen, run
         self.proc = None
         self.path: Optional[Path] = None
+        self.finished = False                    # the driver has asked and gone quiet
+
+    def _follow(self, proc) -> None:
+        """Watch the loudness of what is being recorded, until the driver goes quiet after talking."""
+        talk = Talk()
+        try:
+            while True:
+                pcm = proc.stdout.read(int(16000 * talk.FRAME_S) * 2)
+                if not pcm:
+                    return
+                if proc is self.proc and not self.finished and talk.feed(loudness(pcm)):
+                    self.finished = True         # keep reading: a full pipe would stop the recording
+        except (OSError, ValueError):
+            return
 
     def device(self) -> str:
         if not self.mic:
@@ -75,9 +119,12 @@ class Recorder:
     def start(self) -> None:
         self.path = Path(tempfile.mkdtemp(prefix="stintradio_")) / "ask.wav"
         self.proc = self.popen([self.ff, "-loglevel", "error", "-y", "-f", "dshow", "-audio_buffer_size", "50", "-i",
-                                f"audio={self.device()}", "-ac", "1", "-ar", "16000", str(self.path)],
-                               stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                f"audio={self.device()}", "-ac", "1", "-ar", "16000", str(self.path),
+                                "-ac", "1", "-ar", "16000", "-flush_packets", "1", "-f", "s16le", "-"],
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                creationflags=FLAGS)
+        self.finished = False
+        threading.Thread(target=self._follow, args=(self.proc,), daemon=True).start()
 
     def stop(self) -> Optional[Path]:
         """Finish the file (ffmpeg writes the header on 'q') and return it."""
@@ -95,18 +142,22 @@ class Recorder:
 
 class PushToTalk:
     """Polls the button and records. mode "hold": recording lasts while the button is held. mode "toggle": one press starts,
-    the next press (or `max_s` seconds) stops, so the hands can stay on the wheel. On stopping, the clip goes to
+    the driver going quiet (`auto_stop`), the next press or `max_s` seconds stops, so the hands can stay on the wheel. On stopping, the clip goes to
     `on_clip(path)` on its own thread. `beep(high)` is called when recording starts (True) and stops (False)."""
 
+    LATE_PRESS_S = 1.5       # a press this soon after it stopped by itself was meant to stop it, not to ask again
     DEBOUNCE_S = 0.35        # a toggle press counts once, however much the button chatters
 
     def __init__(self, button: Button, recorder: Recorder, on_clip: Callable[[Path], None], poll: float = 0.03,
                  clock=time.monotonic, mode: str = "hold", max_s: float = MAX_S,
-                 beep: Optional[Callable[[bool], None]] = None, on_start: Optional[Callable[[], None]] = None):
+                 beep: Optional[Callable[[bool], None]] = None, on_start: Optional[Callable[[], None]] = None,
+                 auto_stop: bool = False):
+        self.auto_stop = auto_stop
         self.button, self.rec, self.on_clip, self.poll, self.clock = button, recorder, on_clip, poll, clock
         self.on_start = on_start        # called when a press begins a question (the engineer is cut off)
         self.mode, self.max_s, self.beep = mode, max_s, beep
         self.stop_flag = False
+        self._until = -1e9
         self.error = ""
         self.thread: Optional[threading.Thread] = None
 
@@ -118,7 +169,13 @@ class PushToTalk:
     def stop(self) -> None:
         self.stop_flag = True
 
+    @property
+    def recording(self) -> bool:
+        """True while a question is recorded with the button, and for a moment after it."""
+        return self.clock() < self._until
+
     def _begin(self) -> float:
+        self._until = float("inf")
         if self.on_start:
             self.on_start()
         self.rec.start()
@@ -127,6 +184,7 @@ class PushToTalk:
         return self.clock()
 
     def _finish(self, began: float) -> None:
+        self._until = self.clock() + 2.0
         length = self.clock() - began
         path = self.rec.stop()
         if self.beep:
@@ -136,13 +194,15 @@ class PushToTalk:
 
     def run(self) -> None:
         began = None
-        was_down, last_press = False, -1e9
+        was_down, last_press, by_itself = False, -1e9, -1e9
         while not self.stop_flag:
             try:
                 down = self.button.down()
                 if self.mode == "toggle":
                     press = down and not was_down and self.clock() - last_press >= self.DEBOUNCE_S
-                    if press:
+                    if press and began is None and self.clock() - by_itself < self.LATE_PRESS_S:
+                        pass
+                    elif press:
                         last_press = self.clock()
                         if began is None:
                             began = self._begin()
@@ -151,6 +211,10 @@ class PushToTalk:
                             self._finish(b)
                     elif began is not None and self.clock() - began > self.max_s:
                         began, b = None, began
+                        self._finish(b)
+                    elif began is not None and self.auto_stop and self.rec.finished:
+                        began, b = None, began
+                        by_itself = self.clock()
                         self._finish(b)
                     was_down = down
                 else:
@@ -161,7 +225,7 @@ class PushToTalk:
                         self._finish(b)
             except Exception as e:                      # a missing microphone must not end the coach
                 self.error = f"{type(e).__name__}: {e}"
-                began = None
+                began, self._until = None, -1e9
                 time.sleep(2)
             time.sleep(self.poll)
         if began is not None:
@@ -171,7 +235,7 @@ class PushToTalk:
 def beeper(high: bool) -> None:
     """A short tone: higher when recording starts, lower when it stops (Windows only; silent elsewhere)."""
     try:
-        import winsound
-        winsound.Beep(1100 if high else 650, 70)
+        from .voice import tone
+        tone(1100 if high else 650, 160)
     except Exception:
         pass

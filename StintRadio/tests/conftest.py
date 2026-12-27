@@ -6,3 +6,6 @@ import pytest
 @pytest.fixture(autouse=True)
 def _private_data_dir(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("APPDATA", str(tmp_path_factory.mktemp("appdata")))
+
+import os as _os
+_os.environ["STINTRADIO_DATA"] = "off"      # tests never touch the pinned data folder

@@ -30,6 +30,15 @@ The panel can be closed at any time: it only talks to StintRadio and never stops
      Advanced system settings > Environment Variables). The key is read only from there; StintRadio never stores it.
    - Put your voice id in `%APPDATA%\StintRadio\settings.json` under `voice.elevenlabs_voice_id`, and set
      `live.voice_engine` to `elevenlabs`.
+   - Or use Kokoro, free and made on your PC: run `python -m stintradio kokoro install` once (about 0.5 GB), then choose
+     `kokoro` as the voice. `live.kokoro_voice` picks the speaker. Try one with
+     `python -m stintradio kokoro say "Box this lap." test.wav bm_george`. Push-to-talk still needs the ElevenLabs key.
+   - Or `qwen`: Qwen3-TTS on your graphics card, in the voice of any short recording. There is no installer. In
+     `<data folder>\qwen` it needs a Vulkan build of [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp)
+     (`build-vk\tts-server.exe`), its 1.7B base and tokenizer Q8 models (`models\`), and `voices\<name>.wav` with the words
+     said in it as `<name>.txt`. Only use your own voice, a made-up one, or one whose owner agreed. It keeps about 3 GB of
+     graphics memory while StintRadio runs. `python -m stintradio qwen status` lists what is missing; run
+     `python -m stintradio qwen record` once while no game is being driven, so the common calls are made beforehand.
    - Without a key the offline Windows voice is used when `voice_engine` is `windows`. If you chose `elevenlabs`
      and it is unavailable, the engineer stays quiet rather than switching to a computer voice.
 4. **Your name:** set `live.driver_name`, or leave it blank to use the name from the game (RaceRoom).
@@ -51,10 +60,29 @@ The first laps on a new car and track have no reference. Drive a few clean laps;
   saying: a new best, a lap that changed by 0.4 s or more, a big loss, a habit that is still there.
 - "Nailed it" calls when a corner matches the reference, with what was right.
 - In races: your position and gaps, drivers around you by name, battle calls ("Maria is taking two tenths from you in the chicane").
+- Before each corner its number and where the reference lap brakes ("Turn one, brake just after the hundred board."). The board is
+  worked out from distances, so it may not be there: say "there are no boards at turn one", or name what you see, "turn one, brake
+  at the bridge". It is remembered for that track; "forget the landmark at turn one" undoes it. `live.brake_marks` turns it off.
+- **Real boards instead of estimated ones.** Say "look for the braking boards" (or "look for the board at turn three"). Over the next
+  laps the engineer takes pictures of the game at the braking points, has Claude read what stands there, tells you how many marks he
+  found and calls those from then on. Drive in the view you race in, by day if you can. The game has to be the window in front;
+  borderless window mode is the safest. "Stop taking pictures" ends it; what you named yourself stays.
+- **He says it once, then follows it up.** Advice for a corner is not repeated every lap. After a few laps he tells you what came of it:
+  sorted, better, or still there. A fixed corner is not mentioned again unless the problem returns.
+- **"Stop the braking calls"** silences the countdowns, turn numbers and where-to-brake calls and leaves everything else on. "Braking calls
+  back on" brings them back. He also skips a braking call when he is in the middle of saying something.
 - Braking countdowns for the corner you are working on (`live.countdown`: focus, all or off).
+
+**Setup changes.** Tell the engineer what you changed: "I changed my rear wing to six", "I went up two clicks on the wing", "I set the
+wing to seven and the front anti-roll bar to three". He logs it, and after three clean laps compares lap time, sectors, speed on the
+straights, minimum corner speeds and the tyres with your clean laps before it (or your reference lap). A wing or a spring counts from
+your last pit visit, brake bias and ABS from the lap you say it on. Tell him another change before the report and they are judged
+together. He only knows what you tell him: the game does not show him the wing.
 
 ## 2b. Before a session, and in the pits
 
+- **Race start.** On the grid he keeps it short: the length of the race and your place. Yellows, blue flags and braking calls start thirty
+  seconds after green, gaps and the cars around you after the first lap. Safety car and penalties are always called.
 - **Briefing.** When a new session starts (practice, qualifying, a race, the next race of the weekend, or the same one restarted)
   and you are on the grid or in the pit lane, the engineer gives a short briefing, once: the lap to beat, and the one to three corners
   where your earlier runs here lost the most time, with the habit behind each ("at turn five you tend to brake about ten metres early,
@@ -74,6 +102,7 @@ press it again. Examples:
 - "Do I need to pit?" / "What is my pit strategy?" — fuel and tyres to the flag, the window, a recommendation.
 - "Where am I losing time?" — the biggest corner losses.
 - "How are my tyres?" / "How much fuel?"
+- "Tell me when the tyres are up to temperature" / "... when they are at eighty-five degrees" — one call when all four are.
 - "Forget that" — removes a note the engineer keeps.
 
 Answers are short, spoken, and use only measured data. Where something is unknown (rival pit stops, compound
@@ -95,6 +124,8 @@ choices, pit-lane time loss), it says so.
 - The overlay over a windowed or borderless game: the control panel's Overlay Start, or `python -m stintradio overlay`. Tick
   **See-through (native, new)** in the panel, or add `--engine native`, for a window with no background at all: only the map,
   delta, sector chips and border are drawn, and the game shows everywhere else. The hotkeys and saved layout are the same.
+  Before each corner it counts down to the reference lap's braking point ("TURN 5 · 120 m"), then shows "T5 BRAKE NOW". Say "hide
+  the braking guide" or "show the braking guide", or set `live.brake_guide`. It needs a reference lap.
 - `http://<this PC's address>:6420/race`: a read-only race page for a laptop or phone (gaps, position, fuel, tyres,
   experiment status). Turn on `live.lan` and allow StintRadio through the Windows firewall for private networks.
   Other devices can open only this page.

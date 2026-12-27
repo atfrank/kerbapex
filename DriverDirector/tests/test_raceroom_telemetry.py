@@ -39,3 +39,10 @@ def test_wrapped_is_the_leader_falling_back_to_lap_zero():
     assert not tel.wrapped(_frame(4, 3), _frame(4, 3))
     assert not tel.wrapped(_frame(4, 3), _frame(5, 3))
     assert not tel.wrapped(_frame(), _frame(0))
+
+
+def test_the_leader_leaving_the_server_is_not_a_wrap():
+    before = _frame(10, 9, 9, 8)
+    after = tel.TelemetryFrame("T", "L", before.drivers[1:])        # the winner finished and left: most laps 10 -> 9
+    assert not tel.wrapped(before, after)
+    assert tel.wrapped(before, tel.TelemetryFrame("T", "L", _frame(0, 0, 0, 0).drivers[1:]))

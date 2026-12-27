@@ -28,6 +28,7 @@ class Scene:
     kind: str
     facts: str
     excite: int = 0         # 0 normal | 1 excited | 2 overexcited (picks the voice clip)
+    want: str = ""          # how long the line should be: snap | short | medium | long ("" = whatever fits the slot)
 
 
 def _fmt_lap(sec: float) -> str:
@@ -215,20 +216,29 @@ Write ONE commentary line per scene. Hard rules:
 - This is spoken aloud to casual fans: vivid, punchy, descriptive, short sentences, an exclamation mark when the moment
   earns one. Describe what happened as a sequence a viewer can picture, not as a list of figures.
 - Sound like live television race commentary, not a report: present tense and in the moment; fragments and quick
-  reactions are fine ("Oh, that is hot!"); a rhetorical question now and then ("Will there be room?"); build up into
-  the big moments; and once something has gone wrong switch into replay-analysis mode ("Let's have another look..."):
+  reactions are fine; a rhetorical question once or twice in a whole race, no more; build up into
+  the big moments; and once something has gone wrong switch into replay-analysis mode:
   what the driver did and why it cost time. Bring in the stakes (position, the gap, who is close) only when the facts
   give them. Vary the rhythm from line to line and never begin two lines the same way.
 - Convey the experience and the emotion of the moment, not just the facts: the tension of a gap closing, the sting of a mistake, the
   relief of a clean lap, the thrill of a pass, the weight of the final laps, the hush before the lights go out. React like a fan who
-  cares, and say what it must feel like for the driver ("that will sting", "you can feel the pressure building", "heart in mouth
-  stuff"). Feelings and atmosphere are yours to give; facts are not. Never turn a feeling into a new fact: no invented causes, thoughts,
+  cares, in words made for this one moment, never a stock phrase that would fit any race. Feelings and atmosphere are yours to give; facts are not. Never turn a feeling into a new fact: no invented causes, thoughts,
   quotes, crowd, weather or sounds that the scene does not give. A status update is not a table: do not read out every number, pick
   the ONE thing that matters (a closing gap, a lead that is slipping, a quiet stretch) and make it human.
 - Facts about a driver's own mistake already give times, speeds and distances the way people say them aloud ("about
   a second and a half", "about thirty kilometres an hour", "about six car lengths"). Keep those words as given: never
   turn them back into digits, decimals or technical units.
-{two_voice_rule}Return ONLY a JSON array: [{{"id": <scene id>, "text": "<line>"{two_voice_field}}}, ...] covering every scene.
+- Sound like a person talking, not a caption. The viewer sees the leaderboard, so do not state the place, the lap or the gap in
+  every line: give a place when it has just changed or when it matters, and otherwise talk about the cars, the chase and what it
+  means. Do not call every pass with the same mould (a shout, the name, "from X to Y"): sometimes the rival comes first, sometimes
+  the wait that led to it, sometimes only two words. Say who does it ("Olsen slips by Berg"), not "Berg is passed". How long ago
+  something happened is there for you to understand the story; say "earlier" or "again" more often than a number of minutes. Most lines need no exclamation mark; calm moments never have one.
+- Tell ONE story from first line to last. Remember what you have said: pick threads up again (a rival who keeps coming back, a
+  chase that finally pays off), and do not explain the same thing twice. Never praise every move; be dry, curious, amused or
+  matter-of-fact at times.
+- "length" says how long a line should be: "snap" is a gasp of a few words, "short" one brief sentence, "medium" two sentences,
+  "long" a relaxed thought that uses most of its max_words. Never pad a line to fill the time: silence is fine.
+{extra_rules}{two_voice_rule}Return ONLY a JSON array: [{{"id": <scene id>, "text": "<line>"{two_voice_field}}}, ...] covering every scene.
 
 Scenes:
 {scenes}
@@ -268,17 +278,106 @@ TWO_VOICE_RULE = """- Scenes with "two_voices": true are an exchange between TWO
 """
 
 
-def build_prompt(scenes: Sequence[Scene], cfg: CommentarySettings) -> str:
+WANT_WORDS = {"snap": 8, "short": 16, "medium": 27, "long": 36}      # the most words for each wanted length
+
+
+def word_budget(s: Scene, cfg: CommentarySettings) -> int:
+    return min(int(s.slot * cfg.words_per_second), WANT_WORDS.get(s.want, 10 ** 6))
+
+
+# Stock phrases earlier videos wore out (they came back in video after video). A line using one is sent back.
+WORN = ("heart in mouth", "feel the pressure", "pressure is building", "pressure building", "pressure on", "what a charge",
+        "what a drive", "what a move", "what a response", "that stings", "keep it tidy", "keeps coming", "got it done", "gets it done",
+        "gets the job done", "gets the move done", "hold your nerve", "no time to relax", "breathing room", "breathing space",
+        "glued to", "lovely work", "lovely move", "momentum is", "unbelievable stuff", "back to square one", "in the sights",
+        "carve a path", "carve through", "long way to climb", "find a way through", "will there be a gap", "every corner matters",
+        "something has to give", "something has got to give", "the hunter", "another scalp", "chequered flag falls",
+        "there it is", "here's the move", "buckle up", "fasten your seatbelts", "edge of your seat", "game on", "strap in")
+
+_PLAIN = set("""a an the and or but so as at by for from in into of off on onto out over up down to with back is are was were be been
+has have had do does did it its it's that that's this these those there there's here here's he she they them their we you i now then
+just still not no if when while who what where how which than more one two three all any some about after before again only right
+going go goes gone get gets got will can could would very too much well yet""".split())
+
+
+_ORDINAL = re.compile(r"\b(?:(?:twen|thir|for|fif)t(?:y|ieth)-?)?(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|"
+                      r"twelfth|\w+teenth|twentieth|thirtieth)\b(?! (?:time|lap|attempt|go|visit|race)s?\b)", re.I)
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)*", text.lower().replace("\u2019", "'"))
+
+
+def _phrases(text: str, known: set[str]) -> set[str]:
+    """The four-word runs of a line that carry at least two telling words of its own (not small words, not the facts')."""
+    ws = _words(text)
+    runs = (ws[i:i + 4] for i in range(len(ws) - 3))
+    return {" ".join(r) for r in runs if sum(x not in _PLAIN and x not in known for x in r) >= 2}
+
+
+def style_errors(lines: dict[int, str], scenes: Sequence[Scene], recent: Sequence[str] = ()) -> list[str]:
+    """What makes a script sound canned: stock phrases, wording used before (in this script or in the `recent` videos' lines),
+    lines that begin alike, exclamation marks everywhere. These are worth a rewrite, but never a reason to drop a line."""
+    errs = []
+    known = {x for s in scenes for x in _words(s.facts)}
+    old = {ph for t in recent for ph in _phrases(t, known)}
+    old_open = {" ".join(_words(t)[:4]) for t in recent}
+    used: set[str] = set()
+    opened: set[str] = set()
+    first: dict[str, int] = {}
+    places = 0                                           # lines in a row that name a place
+    for s in sorted(scenes, key=lambda x: x.t):
+        text = (lines.get(s.id) or "").replace(SEP, " ")
+        ws = _words(text)
+        if not ws:
+            continue
+        flat = " ".join(ws)
+        for ph in WORN:
+            if re.search(rf"\b{re.escape(ph)}\b", flat):
+                errs.append(f"scene {s.id}: '{ph}' is a worn-out phrase; say it another way")
+        mine = _phrases(text, known)
+        again = sorted(mine & used) or sorted(mine & old)
+        if again:
+            errs.append(f"scene {s.id}: the wording '{again[0]}' was already used; say it another way")
+        op = " ".join(ws[:2])
+        if op in opened or " ".join(ws[:4]) in old_open:
+            errs.append(f"scene {s.id}: another line already begins '{op}'; begin differently")
+        first[ws[0]] = first.get(ws[0], 0) + 1
+        if first[ws[0]] == 5:
+            errs.append(f"scene {s.id}: too many lines begin with '{ws[0]}'; begin differently")
+        if s.want and len(text.split()) > WANT_WORDS.get(s.want, 10 ** 6) + 3:
+            errs.append(f"scene {s.id}: too long for a {s.want} line; at most {WANT_WORDS[s.want]} words")
+        places = places + 1 if _ORDINAL.search(text) else 0
+        if places > 2 and s.excite < 2 and s.kind not in ("track", "start", "finish", "lastlap"):
+            errs.append(f"scene {s.id}: another place named, line after line; leave the place out here and talk about the move or the chase")
+            places = 0
+        bangs = text.count("!")
+        if bangs > (0 if s.excite == 0 else 1 if s.excite == 1 else 2):
+            errs.append(f"scene {s.id}: too many exclamation marks for this moment" + (" (it is a calm one: none)" if s.excite == 0 else ""))
+        used |= mine
+        opened.add(op)
+    return errs
+
+
+def build_prompt(scenes: Sequence[Scene], cfg: CommentarySettings, recent: Sequence[str] = (), mood: str = "") -> str:
     rows = []
     for s in scenes:
-        row = {"id": s.id, "slot_seconds": s.slot, "max_words": int(s.slot * cfg.words_per_second),
+        row = {"id": s.id, "slot_seconds": s.slot, "max_words": word_budget(s, cfg),
                "kind": s.kind, "facts": s.facts}
+        if s.want:
+            row["length"] = s.want
         if two_voices(s, cfg):
             row["two_voices"] = True
         rows.append(row)
+    extra = f"- For this video: {mood}\n" if mood else ""
+    if recent:
+        extra += "- Never use these stock phrases or close variants of them: " + "; ".join(WORN) + ".\n"
+        extra += ("- Regular viewers heard the lines below in the last videos. Do not reuse their wording, their jokes or the way they "
+                  "begin. They are examples of what to avoid, not facts about this race:\n"
+                  + json.dumps(list(recent), ensure_ascii=False) + "\n")
     any_two = any(r.get("two_voices") for r in rows)
     return PROMPT.format(style=cfg.style, wps=cfg.words_per_second, scenes=json.dumps(rows, indent=1),
-                         two_voice_rule=TWO_VOICE_RULE if any_two else "",
+                         extra_rules=extra, two_voice_rule=TWO_VOICE_RULE if any_two else "",
                          two_voice_field=', "analyst": "<line, only for two_voices scenes>"' if any_two else "")
 
 
@@ -300,7 +399,7 @@ def validate(lines: dict[int, str], scenes: Sequence[Scene], cfg: CommentarySett
             errs.append(f"scene {sid}: the analyst line is empty")
         text = text.replace(SEP, " ")                      # both commentators share the scene's word budget
         words = len(text.split())
-        if words > int(s.slot * cfg.words_per_second) + 1:
+        if words > int(s.slot * cfg.words_per_second) + 1:      # (a wanted length is a matter of style: `style_errors`)
             errs.append(f"scene {sid}: {words} words exceeds budget {int(s.slot * cfg.words_per_second)}")
         for num in re.findall(r"\d+(?:[.:]\d+)*", text):
             if num not in s.facts:
@@ -428,27 +527,39 @@ def make_client(cfg: CommentarySettings):
     return ClaudeCliClient(exe)
 
 
-def generate_script(scenes: Sequence[Scene], cfg: CommentarySettings, client=None, retries: int = 2) -> dict[int, str]:
+def generate_script(scenes: Sequence[Scene], cfg: CommentarySettings, client=None, retries: int = 2,
+                    recent: Sequence[str] | None = None, mood: str = "") -> dict[int, str]:
+    """The script, one line per scene id. With `recent` (the lines of the last videos, may be empty) the lines are also held to
+    `style_errors`: wording that was used before is sent back to be rewritten."""
     if client is None:
         client = make_client(cfg)
-    prompt = build_prompt(scenes, cfg)
-    messages = [{"role": "user", "content": prompt}]
+    messages = [{"role": "user", "content": build_prompt(scenes, cfg, recent or (), mood)}]
+    ids = {s.id for s in scenes}
     lines: dict[int, str] = {}
     for _ in range(retries + 1):
-        resp = client.messages.create(model=cfg.model, max_tokens=4096, messages=messages)
+        resp = client.messages.create(model=cfg.model, max_tokens=8192, messages=messages)
         raw = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text")
         try:
-            lines = parse_lines(raw)
+            new = parse_lines(raw)
         except (ValueError, KeyError):
             messages += [{"role": "assistant", "content": raw},
                          {"role": "user", "content": "That was not valid JSON. Return only the JSON array."}]
             continue
+        # a rewrite only replaces a line when it does not break a fact rule the old one kept
+        for i, text in new.items():
+            sc = [s for s in scenes if s.id == i]
+            if i in ids and (i not in lines or not validate({i: text}, sc, cfg) or validate({i: lines[i]}, sc, cfg)):
+                lines[i] = text
         errs = validate(lines, scenes, cfg)
+        if recent is not None:
+            errs += style_errors(lines, scenes, recent)
         if not errs:
             return lines
         messages += [{"role": "assistant", "content": raw},
-                     {"role": "user", "content": "Fix these problems and return the full JSON array again:\n" + "\n".join(errs)}]
-    # Final fallback: drop lines that still fail rather than shipping invented numbers.
+                     {"role": "user", "content": "Rewrite the scenes named below so these problems are gone, with fresh wording that "
+                                                 "repeats no other line. Return a JSON array in the same form with just those scenes:\n"
+                                                 + "\n".join(errs)}]
+    # Final fallback: drop lines that still break a fact rule rather than shipping invented numbers (style never drops a line).
     bad = {int(e.split()[1].rstrip(":")) for e in validate(lines, scenes, cfg)}
     return {k: v for k, v in lines.items() if k not in bad}
 

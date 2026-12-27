@@ -28,7 +28,10 @@ def mcp_config(path: Path | None = None) -> Path:
     """The --mcp-config file that starts the server with this install's Python."""
     path = path or (data_dir() / "mcp_ask.json")
     root = Path(__file__).resolve().parents[1]
-    cfg = {"mcpServers": {"stintradio": {"command": sys.executable, "args": ["-m", "stintradio.mcp_server"],
+    py = sys.executable
+    if py.lower().endswith("pythonw.exe"):      # the panel runs under pythonw, which has no stdin/stdout: an MCP server cannot talk through it
+        py = py[:-len("pythonw.exe")] + "python.exe"
+    cfg = {"mcpServers": {"stintradio": {"command": py, "args": ["-m", "stintradio.mcp_server"],
                                          "cwd": str(root), "env": {"PYTHONUTF8": "1"}}}}
     path.write_text(json.dumps(cfg), encoding="utf-8")
     return path

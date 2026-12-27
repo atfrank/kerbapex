@@ -106,16 +106,15 @@ def test_the_briefing_talks_about_laps_ahead_and_never_about_laps_of_this_sessio
             {"name": "the esses", "habit": "gear", "amount": 0, "loss": 0.2, "gear": 3}]
     race = BR.briefing("race", 92.4, {"best": 93.1, "laps": 8, "date": "2026-10-30"}, ptrs, 12, {"laps": 12, "minutes": 0})
     low = race.text.lower()
-    assert race.kind == "brief" and low.startswith("race briefing. twelve laps.") and "the lap to beat is one thirty-two four" in low
-    assert "at turn five" in low and "ten metres early" in low and "then at the hairpin" in low
-    assert "esses" not in low                                                  # a race gets two pointers, no more
+    assert race.kind == "brief" and low.startswith("race briefing. twelve laps.") and "lap to beat" not in low
+    assert not any(p["name"] in low for p in ptrs) and len(low.split()) < 30    # on the grid: no corners, and done before the lights
     assert "first lap" in low and not any(w in low for w in PAST_OF_THIS_SESSION) and not any(ch.isdigit() for ch in low)
     practice = BR.briefing("practice", None, {"best": 93.1, "laps": 8}, ptrs, 12)
     assert "last time out here you set a one thirty-three one" in practice.text.lower() and "third gear" in practice.text.lower()
     assert BR.briefing("qualifying", 90.0, None, [], 0).text.lower().count("out-lap") == 1
     first = BR.briefing("practice", None, None, [], 0).text.lower()
     assert "haven't got much on you" in first and "lap to beat" not in first
-    assert "consistent" in BR.briefing("race", 90.0, None, [], 7).text.lower()
+    assert "consistent" in BR.briefing("practice", 90.0, None, [], 7).text.lower()
 
 
 def test_pit_calls_are_for_a_race_and_say_what_is_useful():
