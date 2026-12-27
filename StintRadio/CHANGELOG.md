@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Studio: **Connect YouTube**. The button signs you in on Google's page in the browser and then shows the connected channel.
 - Studio: **Show recordings** and *Upload to YouTube…* open at the newest recording, also after it was moved to another drive.
   The windows for choosing a folder say that they show no videos.
 - **Live recordings move to another drive by themselves** (`recordings.py`, setting `recording.move_to`, Studio: "When finished, move to"). It

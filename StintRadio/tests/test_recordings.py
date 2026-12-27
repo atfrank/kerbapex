@@ -141,6 +141,38 @@ def test_the_text_says_it_was_recorded_live():
     assert "recorded live in RaceRoom" in live and "replay" not in live and "Finished P3." in live
 
 
+@pytest.fixture
+def director(tmp_path, monkeypatch):
+    """DriverDirector's settings in a folder of the test's own, and a browser sign-in that only pretends."""
+    from driverdirector import config, youtube
+    monkeypatch.setattr(config, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(youtube, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(youtube, "channel_name", lambda cfg: "Alex's channel")
+    asked = []
+    monkeypatch.setattr(youtube, "authorize", lambda cfg, announce: asked.append(cfg.client_secret_path) or announce("url") or {"channel": "Alex's channel"})
+    return tmp_path, config, asked
+
+
+def test_connecting_keeps_a_good_client_file_only(director):
+    folder, config, asked = director
+    bad, good, lines = folder / "bad.json", folder / "good.json", []
+    bad.write_text("{}")
+    good.write_text(json.dumps({"installed": {"client_id": "a", "client_secret": "b"}}))
+    assert R.youtube_state()["client"] is False
+    assert R.connect(str(bad), lines.append) == 1 and not asked and "Not connected" in lines[-1]
+    assert config.Settings.load().youtube.client_secret_path == ""
+    assert R.connect(str(good), lines.append) == 0 and asked == [str(good)] and "Alex's channel" in lines[-1]
+    assert R.connect("", lines.append) == 0 and asked == [str(good)] * 2                 # signing in again needs no file
+    st = R.youtube_state()
+    assert st["client"] is True and st["channel"] == ""                                 # a client file, but no sign-in kept yet
+
+
+def test_the_button_names_the_channel():
+    from stintradio.livecapture_tab import youtube_button
+    assert youtube_button(None) == youtube_button({"channel": ""}) == "Connect YouTube"
+    assert youtube_button({"channel": "Alex's channel"}) == "YouTube: Alex's channel"
+
+
 def test_a_finished_recording_starts_the_mover():
     seen = []
     r = LC.Recorder(RecordingSettings(), finished=lambda: seen.append(1))

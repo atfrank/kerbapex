@@ -3,6 +3,8 @@
     python -m stintradio record move           every finished recording goes to `recording.move_to`
     python -m stintradio record draft FILE     the title and description an upload would get
     python -m stintradio record upload FILE    upload it as a private draft
+    python -m stintradio record youtube        which channel is connected
+    python -m stintradio record connect [CLIENT_FILE]   sign in to YouTube in the browser
 
 Moving runs on its own, at the lowest priority for the processor and the disks, and waits while you drive or record. The original is
 removed only after the copy was read back and is the same. A drive that drops out costs nothing: the recording stays where it is and is
@@ -256,6 +258,32 @@ def upload(video: str, out: Callable[[str], None]) -> int:
     return 0
 
 
+def youtube_state() -> dict:
+    """{"channel": the connected one or "", "client": the Google client file is there, "next": what to do}. The sign-in is DriverDirector's."""
+    from driverdirector import youtube
+    from driverdirector.config import Settings as DirectorSettings
+    st = youtube.status(DirectorSettings.load().youtube)
+    return {"channel": st["channel"] or "", "client": st["configured"], "next": st["next_step"]}
+
+
+def connect(client_file: str, out: Callable[[str], None]) -> int:
+    """Sign in on Google's own page in the browser. A client file that is given is kept in the settings once it proves to be one."""
+    from driverdirector import youtube
+    from driverdirector.config import Settings as DirectorSettings
+    s = DirectorSettings.load()
+    try:
+        if client_file:
+            s.youtube.client_secret_path = client_file
+            youtube.load_client(s.youtube)
+            s.save()
+        r = youtube.authorize(s.youtube, announce=lambda url: out("Sign in to Google in the browser window that opened, within 5 minutes."))
+    except youtube.YouTubeError as e:
+        out(f"Not connected: {e}")
+        return 1
+    out(f"Connected to YouTube: {r.get('channel') or 'the channel name could not be read'}")
+    return 0
+
+
 def main(argv: list, cfg: RecordingSettings, out: Callable[[str], None]) -> int:
     if argv[0] == "move":
         if not cfg.move_to:
@@ -266,6 +294,11 @@ def main(argv: list, cfg: RecordingSettings, out: Callable[[str], None]) -> int:
         background()
         game = LC.Game()
         return 1 if move_all(cfg, lambda: LC.read_status()["state"] in ("recording", "stopping") or game.look()["driving"]) else 0
+    if argv[0] == "youtube":
+        out(json.dumps(youtube_state()))
+        return 0
+    if argv[0] == "connect":
+        return connect(argv[1] if len(argv) > 1 else "", out)
     if len(argv) < 2:
         out("Which file?")
         return 2
