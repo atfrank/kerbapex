@@ -16,6 +16,9 @@ def main(argv=None) -> int:
     if args and args[0] == "studio":                  # make videos of RaceRoom replays (with the KerbApex overlay and the engineer)
         from .studio import main as studio
         return studio(args[1:])
+    if args and args[0] == "record":                  # record while you drive, with a hidden OBS of KerbApex's own
+        from .livecapture import main as record
+        return record(args[1:])
     if args and args[0] == "kokoro":                  # install or try the free voice made on this PC
         from .kokoro_setup import main as kokoro
         return kokoro(args[1:])
@@ -58,6 +61,9 @@ def main(argv=None) -> int:
         (data_dir() / "home.txt").write_text(str(Path(__file__).resolve().parent.parent), encoding="utf-8")
     except OSError:
         pass
+    if not a.video:
+        from . import voicewindow
+        voicewindow.start()                           # lets a recording have the engineer on a track of its own
     if a.start:
         app.state.start_when_ready()
     print(f"StintRadio: live page http://{'127.0.0.1' if host == '0.0.0.0' else host}:{s.port}/"

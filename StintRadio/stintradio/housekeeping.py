@@ -29,10 +29,10 @@ def kind(cmd: str) -> str:
         return "browser"
     m = re.search(r"-m\s+stintradio\b\s*(\S*)", c)
     if m:
-        return {"overlay": "overlay", "gui": "panel", "studio": "other"}.get(m.group(1), "server")
+        return {"overlay": "overlay", "gui": "panel", "studio": "other", "record": "other"}.get(m.group(1), "server")
     m = re.search(r"(?:^|[\\/\"\s])(stintradio|kerbapex)\.exe\"?\s*(\S*)", c)          # a packaged install: StintRadio.exe [overlay], KerbApex.exe
     if m:
-        return "panel" if m.group(1) == "kerbapex" else {"overlay": "overlay", "gui": "panel", "studio": "other"}.get(m.group(2).strip('"'), "server")
+        return "panel" if m.group(1) == "kerbapex" else {"overlay": "overlay", "gui": "panel", "studio": "other", "record": "other"}.get(m.group(2).strip('"'), "server")
     return "other"
 
 

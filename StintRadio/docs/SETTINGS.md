@@ -15,12 +15,12 @@ Generated from `stintradio/config.py` by `packaging/gen_settings_doc.py`. Settin
 | `countdown` | `focus` | engineer style: focus (only the corner to work on) / all / off |
 | `talk` | `normal` | how much the engineer says unprompted: quiet (urgent calls only) / normal / chatty |
 | `brake_guide` | `True` | the overlay window counts down the metres to the reference's braking point before each corner, with the turn number, and says BRAKE NOW there; also on/off by radio ("hide the braking guide") |
-| `lap_plan` | `True` | engineer style: the coaching comes once at the start of each lap ("Alex, for the upcoming lap, try ..."), not corner by corner. A tip that was heard is left out for three laps |
+| `lap_plan` | `True` | engineer style: the coaching comes once at the start of each lap ("Alex, for the upcoming lap, try ..."), not corner by corner |
 | `corner_guide` | `3` | engineer style: name and describe every corner before it ("Turn three, fast right.") for this many laps once a reference lap exists, for a driver who does not know the track yet; 0 = off |
-| `brake_calls` | `True` | the spoken braking calls: the countdown, the turn numbers and where to brake. Off silences only those; also by radio ("stop the braking calls" / "braking calls back on"), kept over a restart |
-| `turn_calls` | `True` | engineer style: say the turn number before every corner ("Turn one."), numbered as in the reference lap's corner map; also on/off by radio ("stop calling the turns"). A turn that was named is not named again for three laps |
+| `turn_calls` | `True` | engineer style: say the turn number before every corner ("Turn one."), numbered as in the reference lap's corner map; also on/off by radio ("stop calling the turns") |
 | `brake_marks` | `True` | with the turn number, where to brake by what you can see ("Turn one, brake just after the hundred board."): the distance board nearest the reference's braking point, worked out (no sim says which boards are there), or what you named ("turn three, brake at the bridge"), kept per track |
-| `briefing` | `True` | engineer style: before each session (practice, qualifying, race) a short briefing from your earlier runs here: the lap to beat and the corners to work on, said as advice for laps not yet driven; on the grid of a race only its length, your grid place and good luck |
+| `brake_calls` | `True` | the spoken braking calls: the countdown, the turn numbers and where to brake. Off silences only those; also by radio ("stop the braking calls" / "braking calls back on"), which is kept over a restart |
+| `briefing` | `True` | engineer style: before each session (practice, qualifying, race) a short briefing from your earlier runs here: the lap to beat and the corners to work on, said as advice for laps not yet driven |
 | `coach_laps` | `5` | engineer style: full coaching for this many laps, then only what is needed (a lap time that changed, a big loss, a habit still there) plus a call when a corner is nailed |
 | `driver_name` | `""` | what the engineer calls you ("Alex, try to brake a bit later"); blank = your name in the game (RaceRoom) |
 | `engineer_name` | `""` | what you call the engineer; it knows this as its own name, never as yours |
@@ -73,6 +73,27 @@ Generated from `stintradio/config.py` by `packaging/gen_settings_doc.py`. Settin
 |---|---|---|
 | `elevenlabs_voice_id` | `JBFqnCBsd6RMkjVDRZzb` | the voice in ElevenLabs' own examples |
 | `elevenlabs_model` | `eleven_multilingual_v2` | for the fixed countdown phrases |
+
+## `recording`
+
+| Option | Default | Meaning |
+|---|---|---|
+| `folder` | `""` | where recordings go; blank = Videos\\KerbApex in your user folder. Not a synced folder (Dropbox, OneDrive) |
+| `auto` | `off` | start and stop by itself: off / race (races only) / session (practice and qualifying too) |
+| `fps` | `60` | frames a second; more than your screen shows only costs work |
+| `encoder` | `hevc` | the graphics card's own encoder: hevc / av1 / h264 |
+| `bitrate_mbps` | `0` | picture quality in Mbit/s; 0 = chosen from the size of the game's window |
+| `overlay` | `True` | the KerbApex overlay in the picture, where it is on your screen |
+| `mic` | `False` | your microphone, on a track of its own |
+| `mic_device` | `""` | part of its name ("Headset"); blank = the Windows default |
+| `camera` | `False` | your camera in a box |
+| `camera_device` | `""` | part of its name ("C920"); blank = the first one found |
+| `camera_corner` | `bottom-left` | where the box is |
+| `camera_size` | `0.18` | its width, as a part of the picture's width |
+| `camera_dx` | `24` | its distance from the side, in pixels |
+| `camera_dy` | `24` | its distance from the top or bottom, in pixels |
+| `minutes` | `60` | room for a recording this long must be free before one starts |
+| `keep_free_gb` | `10` | recording stops when the drive has less than this left |
 
 ## Top level
 

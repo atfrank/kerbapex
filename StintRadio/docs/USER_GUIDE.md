@@ -143,6 +143,37 @@ Everything is stored in `%APPDATA%\StintRadio`: settings, saved laps, corner map
 [technical reference](REFERENCE.md).
 
 
+## Recording while you drive
+
+At the top of the **Studio** tab, KerbApex records your race as you drive it: the game, the overlay, your camera and the sound. It needs
+OBS Studio on this PC, a graphics card from AMD (it uses the card's own video encoder), and the game in windowed or borderless mode.
+
+1. **Set up recording** (once, not during a race). It copies the OBS you have (about 600 MB) into KerbApex's data folder and starts the
+   copy once. Windows may ask about network access: choose **Cancel**, it only talks to this PC. Your own OBS, its scenes and accounts are not touched.
+2. Choose what is in it: **Overlay**, **Microphone** and **Camera** (both off until you tick them). In the boxes beside them you can type a part
+   of the device's name, such as `C920`; blank takes the usual one. The camera box has a corner, a width and a distance from the edges.
+3. Press **Start recording** and **Stop**, or set **By itself** to *Every race* or *Every session*. It then gets ready while you are in the
+   menu, starts when you are in the car, and stops when you go back to the main menu, so what you say after the flag is still in it.
+   **Stop** ends only the recording of this race; set *By itself* to *Off* to end the waiting. It carries on when you close the panel.
+
+The file is an MP4 with four sound tracks: 1 everything, 2 the game, 3 your microphone, 4 the engineer. A video player and YouTube use the
+first. When the engineer speaks he turns the game down, and the recording has that too. While StintRadio is off, track 1 is all of the PC's sound instead, with the
+effects Windows adds for your headphones (*Loudness Equalization* makes it much louder); tracks 2 to 4 never have those. The picture is only the game: notifications and
+other windows cannot get into it.
+
+**So that it does not cost you the race:** the encoding is done by the graphics card's video part, OBS runs hidden and below normal priority,
+and it is never started in the middle of a race by itself. If the recorder fails, the game and the engineer carry on. The line under the
+buttons counts lost frames and turns yellow when there are too many: then lower `recording.fps` or `recording.bitrate_mbps`. Turn off the
+capture functions of AMD Software (also *Instant GIF* and *Instant Replay*), or the card encodes everything twice. Do not record into a folder that Dropbox or
+OneDrive uploads.
+
+**Room:** about 13.5 GB an hour at 1920x1080 and 22.5 GB at 3440x1440. A recording does not start without room for an hour
+(`recording.minutes`) and stops while 10 GB is left (`recording.keep_free_gb`). A recording cut short by a crash still plays.
+When the drive of your folder drops out (a USB drive can), the recording goes to *Videos\KerbApex* instead, or goes on in a second file.
+
+A higher resolution than your screen's: AMD's Virtual Super Resolution lets the game run at one, and the recorder follows the game's
+window. It costs the game as much as a real screen of that size would.
+
 ## Studio: videos of your races
 
 The **Studio** tab lists your RaceRoom replays. Pick one and press **Make the video**: KerbApex restarts the game, plays the replay through

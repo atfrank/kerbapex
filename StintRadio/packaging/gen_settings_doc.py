@@ -32,7 +32,7 @@ def comments(cls_name: str) -> dict:
 lines = ["# Settings reference", "",
          "Generated from `stintradio/config.py` by `packaging/gen_settings_doc.py`. Settings live in "
          r"`%APPDATA%\StintRadio\settings.json`; restart StintRadio after editing.", ""]
-for name, cls in (("live", config.LiveSettings), ("voice", config.VoiceSettings)):
+for name, cls in (("live", config.LiveSettings), ("voice", config.VoiceSettings), ("recording", config.RecordingSettings)):
     lines += [f"## `{name}`", "", "| Option | Default | Meaning |", "|---|---|---|"]
     notes = comments(cls.__name__)
     for f, info in cls.model_fields.items():

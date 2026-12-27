@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import Literal
 from pydantic import BaseModel, Field
 
 
@@ -124,9 +125,30 @@ class LiveSettings(BaseModel):
     countdown_variety: bool = True     # vary the countdowns (full, short, just "brake") and the reminders instead of the same every lap
 
 
+class RecordingSettings(BaseModel):
+    """Recording while you drive (the Studio tab): a hidden OBS of KerbApex's own records the game, the overlay, your camera and the sound."""
+    folder: str = ""                   # where recordings go; blank = Videos\\KerbApex in your user folder. Not a synced folder (Dropbox, OneDrive)
+    auto: str = "off"                  # start and stop by itself: off | race (races only) | session (practice and qualifying too)
+    fps: int = Field(60, ge=24, le=120)            # frames a second; more than your screen shows only costs work
+    encoder: Literal["hevc", "av1", "h264"] = "hevc"        # the graphics card's own encoder: hevc | av1 | h264
+    bitrate_mbps: int = Field(0, ge=0, le=200)     # picture quality in Mbit/s; 0 = chosen from the size of the game's window
+    overlay: bool = True               # the KerbApex overlay in the picture, where it is on your screen
+    mic: bool = False                  # your microphone, on a track of its own
+    mic_device: str = ""               # part of its name ("Headset"); blank = the Windows default
+    camera: bool = False               # your camera in a box
+    camera_device: str = ""            # part of its name ("C920"); blank = the first one found
+    camera_corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"] = "bottom-left"        # where the box is
+    camera_size: float = Field(0.18, ge=0.05, le=0.6)       # its width, as a part of the picture's width
+    camera_dx: int = Field(24, ge=0)               # its distance from the side, in pixels
+    camera_dy: int = Field(24, ge=0)               # its distance from the top or bottom, in pixels
+    minutes: int = Field(60, ge=1)     # room for a recording this long must be free before one starts
+    keep_free_gb: int = Field(10, ge=1)            # recording stops when the drive has less than this left
+
+
 class Settings(BaseModel):
     live: LiveSettings = Field(default_factory=LiveSettings)
     voice: VoiceSettings = Field(default_factory=VoiceSettings)
+    recording: RecordingSettings = Field(default_factory=RecordingSettings)
     port: int = 6420                   # next to DriverDirector (6410); LMU's own REST API is 6397
 
     @staticmethod

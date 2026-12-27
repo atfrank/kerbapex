@@ -24,3 +24,7 @@ after the engineer's name is recorded, sent to ElevenLabs to be written out, and
 with the name, the few words the recogniser wrote for the name are kept in `ears_learned.json` in the data folder (and noted in
 audio.log), so that it wakes on them too. What sounds like one of those is also sent to be written out, and dropped if the name
 is not in it.
+
+Recording while you drive (Studio) uses the microphone and the camera only when you tick them, and only while the recorder is on; with
+*By itself* on, they are opened while it waits for a race, and nothing is saved until the recording starts. Recordings stay in the
+folder you chose. The recorder's OBS is controlled over a port of this PC with a new random password at every start.

@@ -16,6 +16,7 @@ from tkinter import messagebox, ttk
 from typing import Callable, Optional
 
 from . import studio
+from .livecapture_tab import RecordBox
 from .studio import available, estimate_minutes, parse_replays, video_from
 
 BG, CARD, EDGE, TEXT, DIM = "#0b0e14", "#131824", "#242b3b", "#f3f6fa", "#8794a6"
@@ -31,6 +32,9 @@ class StudioTab(ttk.Frame):
         self.proc: Optional[subprocess.Popen] = None
         self.video: Optional[str] = None
         self.made_from: Optional[str] = None
+        self.record_box = RecordBox(self, panel)
+        self.record_box.pack(fill="x", padx=14, pady=(12, 0))
+        ttk.Separator(self).pack(fill="x", padx=14, pady=(10, 0))
         top = ttk.Frame(self, style="Card.TFrame")
         top.pack(fill="x", padx=14, pady=(14, 4))
         tk.Label(top, text="Make a video of a RaceRoom replay", bg=CARD, fg=TEXT, font=("Segoe UI", 12, "bold")).pack(side="left")
@@ -39,7 +43,7 @@ class StudioTab(ttk.Frame):
         self.b_refresh = ttk.Button(top, text="Refresh the list", command=self.refresh)
         self.b_refresh.pack(side="right", padx=(0, 10))
         cols = ("name", "session", "minutes", "place", "car")
-        self.table = ttk.Treeview(self, columns=cols, show="headings", height=8, selectmode="browse")
+        self.table = ttk.Treeview(self, columns=cols, show="headings", height=6, selectmode="browse")
         for c, w, t in (("name", 330, "Replay"), ("session", 90, "Session"), ("minutes", 70, "Minutes"), ("place", 60, "Place"), ("car", 280, "Car")):
             self.table.heading(c, text=t)
             self.table.column(c, width=w, anchor="w" if c in ("name", "car") else "center")
@@ -119,7 +123,16 @@ class StudioTab(ttk.Frame):
         self.b_refresh.state(["disabled"] if on else ["!disabled"])
         self.b_stop.state(["!disabled"] if on else ["disabled"])
 
+    def _recording(self) -> bool:
+        """A replay video needs the game and the card to itself."""
+        if not self.record_box.busy():
+            return False
+        self.state.set("The live recorder is on: stop it, and set \"By itself\" to off, before making a replay video.")
+        return True
+
     def make(self) -> None:
+        if self._recording():
+            return
         r = self._selected()
         if r is None:
             self.state.set("Pick a replay in the list first.")
@@ -144,6 +157,8 @@ class StudioTab(ttk.Frame):
         return [sys.executable, "-m", "stintradio", "studio", *args, *([] if self.coaching.get() else ["--no-coaching"])]
 
     def make_last(self) -> None:
+        if self._recording():
+            return
         if not messagebox.askyesno(
                 "KerbApex Studio",
                 "Make videos of your last 5 races, one after the other?\n\nEach takes about 45 minutes, so this runs for around four hours and uses the "
