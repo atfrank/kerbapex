@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-rc.3 (2026-12-27)
 
 - **A sensible race start** (`racestart.py`): on the grid he only says how long the race is, where you start, and good luck; no corners, lap times or
   start fuel. Until thirty seconds after green there are no local yellows, blue flags, turn numbers or braking calls; a yellow still out then is called.
