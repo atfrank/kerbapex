@@ -566,7 +566,9 @@ class Director:
         History, View Results) and record its Race Results page and the Rank Breakdown. Returns (raw file, seconds on screen)."""
         from . import facts as race_facts
         d, scene = self.s.direct, self.s.obs.main_scene
-        if d.results_driver and d.results_driver.strip().lower() != d.focus_driver.strip().lower():
+        if not d.results_driver.strip():                    # never through the game's menus without knowing whose profile it is
+            raise RuntimeError("set direct.results_driver to the driver the game is signed in as")
+        if d.results_driver.strip().lower() != d.focus_driver.strip().lower():
             raise RuntimeError(f"the game's profile belongs to {d.results_driver}, not {d.focus_driver}")
         card = self._race_card_index()
         if card >= len(self.MENU_VIEW_RESULTS):

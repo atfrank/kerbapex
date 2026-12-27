@@ -64,8 +64,8 @@ Defaults are good for a full race. Offer these only if the user cares; change th
   this race, View Results), hides the overlay and records the Race Results page (scrolled to the focus driver's row) and then the Rank
   Breakdown tab (the podium, then the driver and safety rank lists), `direct.results_page_s` (5) and `direct.results_breakdown_s` (22)
   seconds. The card is found from the replay library: online races (replays with a split number) that are newer than this one; the
-  profile shows the three newest only. It is only made when the game's profile is the focus driver (`direct.results_driver`, "Aaron
-  Frank"). `"replay"` records the replay's own standings panel instead. The clip is joined after the video in the finishing step (about
+  profile shows the three newest only. It is only made when the game's profile is the focus driver (`direct.results_driver`;
+  empty: no profile ending). `"replay"` records the replay's own standings panel instead. The clip is joined after the video in the finishing step (about
   a minute longer; `dd plan` times are unchanged) and gets its own chapter in the YouTube description. Only in the normal (ffmpeg)
   compose mode, not for the cinematic film. If the screens cannot be reached the video is made without them and a `WARNING:` says why.
   The menu clicks are at fixed places measured at 3440x1440 and scaled by the window height; the game is left in its menus afterwards.

@@ -715,7 +715,7 @@ PLAN_STARTS = ("for the upcoming lap, try", "this time round, try", "on this one
 
 
 def plan_text(driver: str, items: list, count: int = 0) -> str:
-    """The spoken plan: Aaron, for the upcoming lap, try X, Y and Z. `count`: the plans before it, each begins differently."""
+    """The spoken plan: Alex, for the upcoming lap, try X, Y and Z. `count`: the plans before it, each begins differently."""
     if not items:
         return ""
     start = PLAN_STARTS[count % len(PLAN_STARTS)]

@@ -75,7 +75,7 @@ class DirectSettings(BaseModel):
     #                                    profile, Race History, View Results); "replay" = the replay's own standings panel; "off"
     results_page_s: float = 5.0        # seconds each page of the results stays on screen
     results_breakdown_s: float = 22.0  # seconds for the Rank Breakdown (it plays the podium, then settles on the rank lists)
-    results_driver: str = "Aaron Frank"    # whose profile the game is signed in with: the profile ending is only made for this driver
+    results_driver: str = ""    # whose profile the game is signed in with: the profile ending is only made for this driver ("": no profile ending)
     exit_replay_after_record: bool = True   # leave the replay when recording ends, to free RAM for the voice
     hide_game_ui: str = "all"          # hide LMU's replay UI/HUD (our overlay replaces it): all | clips | off
     require_hidden_ui: bool = True     # refuse to start recording if the UI cannot be hidden (else only warn)

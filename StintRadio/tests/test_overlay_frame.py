@@ -23,8 +23,8 @@ def test_cars_are_found_by_name_when_a_replay_reports_none():
     from stintradio import r3e_reader as R
     b = bytearray(R.SIZE)
     struct.pack_into("<i", b, R.O["num_cars"], 0)
-    for k, name in enumerate(("A. Frank", "B. Smith")):
+    for k, name in enumerate(("A. Hartley", "B. Smith")):
         b[R.DRIVERS_AT + k * R.RECORD:R.DRIVERS_AT + k * R.RECORD + len(name)] = name.encode()
     r = object.__new__(R.R3EReader)
     r.classes = {}
-    assert [c["name"] for c in R.R3EReader._cars(r, bytes(b))] == ["A. Frank", "B. Smith"]
+    assert [c["name"] for c in R.R3EReader._cars(r, bytes(b))] == ["A. Hartley", "B. Smith"]
