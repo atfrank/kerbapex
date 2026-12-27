@@ -256,6 +256,7 @@ class R3EReader:
         laps = i("laps")
         return {"session": 10 if i("session_type") == 2 else 0,
                 "t": (total - left) if timed and left >= 0 else struct.unpack_from("<d", b, O["sim_time"])[0],
+                "clock": struct.unpack_from("<d", b, O["sim_time"])[0],      # always running, unlike "t" in a timed race
                 "end_t": total if timed else -1.0,
                 "max_laps": laps if laps > 0 else 1_000_000,
                 "phase": 0, "yellow_state": 0,

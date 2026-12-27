@@ -101,6 +101,8 @@ press it again. Examples:
 
 - "Do I need to pit?" / "What is my pit strategy?" — fuel and tyres to the flag, the window, a recommendation.
 - "Where am I losing time?" — the biggest corner losses.
+- "Compare my corner speeds and braking points with the leader": in a race, once the leader has done three clean laps and you have done
+  one. The game shows no pedals of other cars, so it is worked out from their position and speed once a second: read it as "about".
 - "How are my tyres?" / "How much fuel?"
 - "Tell me when the tyres are up to temperature" / "... when they are at eighty-five degrees" — one call when all four are.
 - "Forget that" — removes a note the engineer keeps.

@@ -216,6 +216,9 @@ class LiveReader:
                    "last": _num(vb, self.vs["mLastLapTime"][0], "double"), "best": _num(vb, self.vs["mBestLapTime"][0], "double"),
                    "sec_last": self._sectors(vb, "mLastSector1", "mLastSector2", "mLastLapTime"),
                    "sec_best": self._sectors(vb, "mBestSector1", "mBestSector2", "mBestLapTime")}
+            speed = self._speed(vb)
+            if speed is not None:
+                car["speed"] = speed
             cars.append(car)
             me = car if car["me"] else me
         if me is None:
@@ -270,6 +273,13 @@ class LiveReader:
         one("ve", lambda: round(_num(tb, f["mVirtualEnergy"][0], f["mVirtualEnergy"][1]), 4))
         one("battery", lambda: round(_num(tb, f["mBatteryChargeFraction"][0], "double"), 4))
         return out
+
+    def _speed(self, vb: bytes) -> Optional[float]:
+        """A car's speed in m/s from its scoring record's velocity (rFactor 2's mLocalVel); None when the header has none."""
+        try:
+            return math.sqrt(sum(x * x for x in struct.unpack_from("<ddd", vb, self.vs["mLocalVel"][0])))
+        except (KeyError, struct.error, TypeError):
+            return None
 
     def _sectors(self, vb: bytes, s1: str, s2: str, lap: str) -> list:
         """Cumulative sector times [end of S1, end of S2, lap] from one scoring record (rFactor 2's mLastSector2 / mBestSector2

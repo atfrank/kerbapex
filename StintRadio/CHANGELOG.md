@@ -6,6 +6,9 @@
   tracks are now hidden from players and YouTube (`mp4tracks.py`; `record tracks show FILE` brings them back). Your voice comes from the
   push-to-talk microphone instead of whatever Windows' default is, and is 12 dB louder (`recording.mic_boost_db`).
 - Studio: **Connect YouTube**. The button signs you in on Google's page in the browser and then shows the connected channel.
+- **Your corners against the race leader** (`leaderpace.py`): ask "compare my corner speeds and braking points with the leader". In a race the
+  leader's position and speed are recorded once a second; from three clean laps on he tells you about how much minimum speed, braking distance and
+  time you lose in which corners, and says so when the leader is in another class. All values are approximate.
 - Studio: **Show recordings** and *Upload to YouTube…* open at the newest recording, also after it was moved to another drive.
   The windows for choosing a folder say that they show no videos.
 - **Live recordings move to another drive by themselves** (`recordings.py`, setting `recording.move_to`, Studio: "When finished, move to"). It

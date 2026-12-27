@@ -29,6 +29,8 @@ DESCRIPTION = (
     "with, from the fuel used per clean qualifying lap, plus a lap in hand.\n"
     '- {"tool":"leader"}: time lost to the class leader in each sector (the game\'s timing) and in every corner (when '
     "the leader's lap was recorded).\n"
+    '- {"tool":"leader_corners"}: every corner against the race leader (and the class leader): minimum speed, about where '
+    "the braking starts, time lost; from the leader's position and speed over several clean laps, so approximate.\n"
     '- {"tool":"weather"}: the rain so far (when it started, how long it lasted), the track wetness trend, and the '
     "game's forecast if it gives one.\n"
     "Lap distances are metres from the start line. Use at most two lookups, then reply. Prefer the facts when they already "
@@ -142,6 +144,9 @@ def run(svc, req: dict) -> str:
         if name == "leader":
             from .leadergap import lookup as leader_lookup
             return leader_lookup(svc)[:MAX_CHARS * 2]
+        if name == "leader_corners":
+            from .leaderpace import lookup as corners_lookup
+            return corners_lookup(svc)[:MAX_CHARS * 3]
         return f"Unknown tool {name!r}."
     except (ValueError, TypeError, KeyError, IndexError, AttributeError, ZeroDivisionError) as e:
         return f"That lookup failed ({type(e).__name__})."

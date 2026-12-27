@@ -146,6 +146,8 @@ class LiveService:
         self.last_setup: dict = {}
         from .setupchange import SetupLog
         self.setup_log = SetupLog()                # changes the driver reports on the radio, compared after three clean laps
+        from .leaderpace import LeaderPace
+        self.leader_pace = LeaderPace()            # the race leader's clean laps, from the once-a-second list of cars
         self.pit_plan = None                       # the next stop's plan, changed by radio (pitmenu.py)
         self.pit_writer = None                     # sets the game's pit menu (LMU, live.pit_menu_write); None: the driver sets it
         if getattr(self.cfg, "pit_menu_write", False) and getattr(self.cfg, "game", "") != "replay":
@@ -821,6 +823,10 @@ class LiveService:
                             self.weather.update(snap)
                         except Exception:                 # the weather log must never stop the race calls
                             pass
+                        try:
+                            self.leader_pace.update(snap)
+                        except Exception:                 # nor must the leader's laps
+                            pass
                         if snap and not self.race_start.state and g and g[1] is not None and g[1] < 12 and self.sample is not None and self.sample.track_len:
                             a = self._car_ahead(snap)
                             if a is not None and not a.get("in_pits"):
@@ -1108,6 +1114,7 @@ class LiveService:
         self.rolling.clear()
         self._lap_pit = False
         self.setup_log.new_session()
+        self.leader_pace.clear()
         self.pit_plan = None                                # the driver's pit plan was for the last session
         if self.engineer is not None:
             self.engineer = Engineer(seed=random.randrange(1 << 30), driver=self._driver_name(), settle=int(getattr(self.cfg, "coach_laps", 5)), plan_mode=bool(getattr(self.cfg, "lap_plan", True)),
