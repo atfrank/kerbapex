@@ -33,6 +33,12 @@ The panel can be closed at any time: it only talks to StintRadio and never stops
    - Or use Kokoro, free and made on your PC: run `python -m stintradio kokoro install` once (about 0.5 GB), then choose
      `kokoro` as the voice. `live.kokoro_voice` picks the speaker. Try one with
      `python -m stintradio kokoro say "Box this lap." test.wav bm_george`. Push-to-talk still needs the ElevenLabs key.
+   - Or `qwen`: Qwen3-TTS on your graphics card, in the voice of any short recording. There is no installer. In
+     `<data folder>\qwen` it needs a Vulkan build of [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp)
+     (`build-vk\tts-server.exe`), its 1.7B base and tokenizer Q8 models (`models\`), and `voices\<name>.wav` with the words
+     said in it as `<name>.txt`. Only use your own voice, a made-up one, or one whose owner agreed. It keeps about 3 GB of
+     graphics memory while StintRadio runs. `python -m stintradio qwen status` lists what is missing; run
+     `python -m stintradio qwen record` once while no game is being driven, so the common calls are made beforehand.
    - Without a key the offline Windows voice is used when `voice_engine` is `windows`. If you chose `elevenlabs`
      and it is unavailable, the engineer stays quiet rather than switching to a computer voice.
 4. **Your name:** set `live.driver_name`, or leave it blank to use the name from the game (RaceRoom).

@@ -19,6 +19,9 @@ def main(argv=None) -> int:
     if args and args[0] == "kokoro":                  # install or try the free voice made on this PC
         from .kokoro_setup import main as kokoro
         return kokoro(args[1:])
+    if args and args[0] == "qwen":                    # the voice made on the graphics card: check it, try it, record the common calls
+        from .qwen import main as qwen
+        return qwen(args[1:])
     if args and args[0] == "overlay":                 # the window over the game; the server must already be running
         from .overlay_window import main as overlay
         return overlay(args[1:])

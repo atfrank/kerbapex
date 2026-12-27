@@ -38,7 +38,7 @@ FIELDS = [
     ("live", "game", "Game", "choice", ["auto", "raceroom", "lmu"]),
     ("live", "driver_name", "Your name for the engineer", "text", None),
     ("live", "engineer_name", "The engineer's name", "text", None),
-    ("live", "voice_engine", "Voice", "choice", ["elevenlabs", "kokoro", "windows"]),
+    ("live", "voice_engine", "Voice", "choice", ["elevenlabs", "kokoro", "qwen", "windows"]),
     ("live", "voice_boost_db", "Voice loudness (dB)", "number", None),
     ("live", "style", "Style", "choice", ["engineer", "countdown"]),
     ("live", "talk", "How much it says", "choice", ["quiet", "normal", "chatty"]),

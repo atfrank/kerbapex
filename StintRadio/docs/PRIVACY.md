@@ -13,7 +13,7 @@ clips, logs. Delete the folder to remove everything.
 | Claude (Anthropic) CLI | Spoken free-form questions (`live.ask_tools`) | Your transcribed question and the relevant session facts or query results, via the Claude CLI you are signed in to, under your Anthropic terms. |
 | Claude (Anthropic) CLI | Only after you say "look for the braking boards", until that look is over (a few laps at most) | Up to three pictures of the game's window for each braking point, taken only while the game is the window in front. Anything lying over the game then (the overlay, a chat or notification pop-up) can be in them. StintRadio does not save them. |
 
-The Kokoro voice runs on your PC and sends nothing. Installing it downloads its packages from PyPI and its model from GitHub.
+The Kokoro and Qwen voices run on your PC and send nothing. Installing it downloads its packages from PyPI and its model from GitHub.
 
 The dashboards are served only to this PC, unless you set `live.lan`; then the read-only `/race` page is reachable by
 devices on your network. It contains no personal data beyond driver names the game reports.

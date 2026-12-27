@@ -97,7 +97,7 @@ def remote_sessions(tasklist_csv: str) -> list:
 
 
 def setup_checks(app_running: bool, games: dict, settings: Optional[dict], env: dict, ffmpeg: Optional[str], claude: Optional[str],
-                 voice_cache: Optional[bool], remote: Optional[list] = None, kokoro: bool = False) -> list:
+                 voice_cache: Optional[bool], remote: Optional[list] = None, kokoro: bool = False, qwen: bool = False) -> list:
     """What a working setup needs, as (ok, what, what to do about it) rows. Only facts passed in; nothing is looked up here."""
     live = (settings or {}).get("live", {})
     rows = [
@@ -113,6 +113,8 @@ def setup_checks(app_running: bool, games: dict, settings: Optional[dict], env: 
             rows.append((voice_cache, "Your voice clips are made", "They are made the first time the coach starts, with the key set."))
     if "kokoro" in (live.get("voice_engine"), live.get("radio_engine")):
         rows.append((kokoro, "Kokoro is installed (the voice made on this PC)", "Run: python -m stintradio kokoro install"))
+    if "qwen" in (live.get("voice_engine"), live.get("radio_engine")):
+        rows.append((qwen, "Qwen is installed (the voice made on the graphics card)", "Run: python -m stintradio qwen status (it lists what is missing)"))
     rows.append((not remote, "No remote-desktop session is open" if not remote else "A remote-desktop session is open (" + ", ".join(remote) + ")",
                  "It sends this PC's sound to the other device too, so the engineer is heard twice a moment apart. Close the session, or mute the other device."))
     if live.get("ptt"):
@@ -386,6 +388,7 @@ class ToolsTab(ttk.Frame):
             except (OSError, ValueError):
                 settings = None
             from .kokoro_setup import installed as kokoro_installed
+            from .qwen import installed as qwen_installed
             voice = (settings or {}).get("voice", {}).get("elevenlabs_voice_id", "")
             cache = None
             if voice:
@@ -395,7 +398,7 @@ class ToolsTab(ttk.Frame):
             except (OSError, subprocess.SubprocessError):
                 tl = ""
             rows = setup_checks(bool(st.get("app")), st.get("games", {}), settings, dict(os.environ), ffmpeg, claude, cache, remote_sessions(tl),
-                                kokoro_installed())
+                                kokoro_installed(), qwen_installed((settings or {}).get("live", {}).get("qwen_voice", "lively")))
             return "\n".join(f"{'✔' if ok else '✘'}  {what}" + ("" if ok else f"\n      → {fix}") for ok, what, fix in rows)
         self.run("Checking the setup…", job)
 

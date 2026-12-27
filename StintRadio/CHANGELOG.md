@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The Qwen voice** (`voice_engine: qwen`, `qwen.py`): the engineer in the voice of any short recording, made on this PC's graphics card.
+  You set it up yourself (see the user guide). `python -m stintradio qwen record` makes the braking calls and the common calls beforehand, so
+  only new sentences are made while you drive, at the lowest graphics priority. A take that rambles is thrown away and made again, and the
+  voice's server always ends with StintRadio. Not yet measured: what it costs in frames during a race.
 - **One engineer**: the braking calls use only the engineer's own voice and the same team radio as his sentences; before, they were a second,
   cleaner voice with other voices mixed in. He never says two things at a time: a braking call that is due while he (or you) is talking is
   skipped whole for that pass, never late and never from the middle, and once he counts, nothing else starts until "brake".

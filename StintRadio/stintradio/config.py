@@ -104,10 +104,11 @@ class LiveSettings(BaseModel):
     speak_gear: bool = True            # after "brake", the gear the reference lap used in the corner
     short_shift: bool = True           # "short shift" where the reference changes up early out of a corner
     voice_engine: str = "windows"      # windows (offline) | kokoro (free, on this PC; install it once with
-                                       # python -m stintradio kokoro install) | elevenlabs (voice.elevenlabs_voice_id;
+                                       # python -m stintradio kokoro install) | qwen (free, on this PC's graphics card, any
+                                       # voice; see the user guide) | elevenlabs (voice.elevenlabs_voice_id;
                                        # phrases are made once with ELEVENLABS_API_KEY and cached)
     lan: bool = False                  # let other devices on the home network (a laptop) open the read-only race page /race
-    radio_engine: str = ""             # voice for the engineer's sentences: kokoro | chatterbox (free, on this PC, cloned from your
+    radio_engine: str = ""             # voice for the engineer's sentences: kokoro | qwen | chatterbox (free, on this PC, cloned from your
                                        # countdown words) | elevenlabs | windows; blank = the same as voice_engine
     chatterbox_voice: str = ""         # a reference WAV of your voice for Chatterbox; blank = made from the countdown clips
     chatterbox_threads: int = 4        # CPU threads Chatterbox may use (low, so the game keeps its frames)
@@ -115,6 +116,7 @@ class LiveSettings(BaseModel):
                                        # bf_emma, bf_isabella, bf_alice, bf_lily; American ones start with am_ and af_
     kokoro_speed: float = 1.1          # how fast Kokoro talks (0.5..2)
     kokoro_threads: int = 4            # CPU threads Kokoro may use
+    qwen_voice: str = "lively"         # the recording Qwen takes its voice from: voices/<name>.wav in its folder
     voice_rate: int = 3                # Windows voice speed (-10..10)
     voice_boost_db: float = 12.0       # how much the cues are compressed and lifted (louder over the engine; 0 = as spoken)
     duck_game_db: float = 9.0          # how far the game's own volume is turned down while the engineer speaks (0 = never)

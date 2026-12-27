@@ -243,13 +243,15 @@ class Radio:
         self._eleven_off_until = 0.0                              # after a refusal for credits, ElevenLabs is not asked again for a while
         self.engine, self.cfg, self.model, self.effect, self.rate = engine, commentary_cfg, model, effect, rate
         self.post, self.run = post, run
-        self.chatterbox = chatterbox                              # the voice made on this PC: ChatterboxVoice or KokoroVoice
+        self.chatterbox = chatterbox                              # the voice made on this PC: ChatterboxVoice, KokoroVoice or QwenVoice
         self.errors: list[str] = []
         self.pacing_error = ""                                    # why natural pacing was switched off (falls back to plain joins)
 
     def path_for(self, text: str, mood: str = "") -> Path:
         if self.engine == "chatterbox":
             voice = "chatterbox" + (self.chatterbox.voice.name if self.chatterbox and self.chatterbox.voice else "")
+        elif self.engine == "qwen":                               # the words carry the mood: one clip for both
+            voice = self.chatterbox.tag if self.chatterbox else "qwen"
         elif self.engine == "kokoro":
             voice = (self.chatterbox.tag if self.chatterbox else "kokoro") + (f"|{mood}" if mood else "")
         else:
@@ -266,7 +268,7 @@ class Radio:
         out.parent.mkdir(parents=True, exist_ok=True)
         raw = out.with_suffix(".raw")
         try:
-            if self.engine in ("chatterbox", "kokoro"):
+            if self.engine in ("chatterbox", "kokoro", "qwen"):
                 if self.chatterbox is None:
                     return None
                 try:

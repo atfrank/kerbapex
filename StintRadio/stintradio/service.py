@@ -175,7 +175,7 @@ class LiveService:
                     folder = voice.cached_eleven(boost, self.commentary_cfg.elevenlabs_voice_id)
                     self.error = (f"ElevenLabs voice unavailable, using the cached clone clips: {str(e)[:140]}" if folder
                                   else f"ElevenLabs voice unavailable, cues are silent: {str(e)[:140]}")
-            if folder is None and getattr(c, "voice_engine", "windows") in ("elevenlabs", "kokoro"):
+            if folder is None and getattr(c, "voice_engine", "windows") in ("elevenlabs", "kokoro", "qwen"):
                 folder = voice.silent_folder()            # never the Windows voice when another one was asked for
             folder = folder or voice.make_clips(c.voice_rate, boost)
             from .ducking import Ducker
@@ -191,14 +191,14 @@ class LiveService:
             self.engineer = Engineer(seed=random.randrange(1 << 30), driver=self._driver_name(), settle=int(getattr(c, "coach_laps", 5)), plan_mode=bool(getattr(c, "lap_plan", True)))
             self.watch = RaceWatch(getattr(c, "talk", "normal"))
             engine = self._radio_engine()
-            cb = (self._chatterbox or self._make_local()) if engine in ("chatterbox", "kokoro") else None
+            cb = (self._chatterbox or self._make_local()) if engine in ("chatterbox", "kokoro", "qwen") else None
             self.radio = Radio(engine, self.commentary_cfg, getattr(c, "engineer_model", "eleven_flash_v2_5"),
                                getattr(c, "radio_effect", True), c.voice_rate, chatterbox=cb,
                                natural=bool(getattr(c, "natural_pacing", True)))
             self.radio.driver = self._driver_name()
             from .wording import Wording
             self.wording = Wording() if getattr(c, "lively", True) else None
-            if engine == "kokoro":
+            if engine in ("kokoro", "qwen"):
                 cb.warm()
         else:
             self.engineer = self.radio = self.watch = None
@@ -207,16 +207,20 @@ class LiveService:
         return getattr(self.cfg, "radio_engine", "") or getattr(self.cfg, "voice_engine", "windows")
 
     def _make_local(self):
-        """The worker of a voice made on this PC, if one was chosen: Kokoro, or Chatterbox (its reference voice: live.chatterbox_voice,
+        """The worker of a voice made on this PC, if one was chosen: Kokoro, Qwen, or Chatterbox (its reference voice: live.chatterbox_voice,
         else made from the ElevenLabs countdown clips that already exist)."""
         c = self.cfg
         engine = self._radio_engine()
         if engine != "chatterbox":
-            if "kokoro" not in (engine, getattr(c, "voice_engine", "")):
+            local = next((e for e in (engine, getattr(c, "voice_engine", "")) if e in ("kokoro", "qwen")), None)
+            if local is None:
                 return None
             from .radio import KokoroVoice
             if self._chatterbox is not None:
                 self._chatterbox.close()
+            if local == "qwen":
+                from .qwen import QwenVoice
+                return QwenVoice(c.qwen_voice)
             return KokoroVoice(c.kokoro_voice, c.kokoro_speed, c.kokoro_threads)
         from .radio import ChatterboxVoice, reference_clip
         from . import voice
@@ -532,7 +536,7 @@ class LiveService:
         from . import voice
         from .engineer import Msg
         parts = [p for p in re.split(r"(?<=[.!?])\s+(?=[A-Z])", text.strip()) if p]
-        if len(parts) < 2 or self.speaker is None or getattr(self.radio, "engine", "") != "kokoro":
+        if len(parts) < 2 or self.speaker is None or getattr(self.radio, "engine", "") not in ("kokoro", "qwen"):
             self._radio(Msg(text, priority=0, expires=30.0, kind="answer"), gated=False)
             return
         self.said_text.append(text)

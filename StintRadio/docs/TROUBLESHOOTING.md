@@ -7,6 +7,7 @@ First look: the dashboard at <http://127.0.0.1:6420/> and the log at `%APPDATA%\
 | Coach status stays **waiting** | The game's live data is not there. RaceRoom: be on track (not in the menu). Le Mans Ultimate: turn **Enable Plugins** on and restart the game. |
 | **Nothing is said** | No reference lap yet (drive a few clean laps); or `live.voice_engine` is `elevenlabs` and the key is missing, which keeps the engineer silent on purpose. Check `ELEVENLABS_API_KEY` and the log. Restart StintRadio after setting it. |
 | **Nothing is said with Kokoro** | It is not installed: run `python -m stintradio kokoro install`, then restart StintRadio. |
+| **Nothing is said with Qwen**, or the game stutters while he talks | `python -m stintradio qwen status` lists what is missing. For stutter, run `python -m stintradio qwen record` while no game is being driven (less is then made during the race), or choose `kokoro`, which uses the processor. |
 | **"Hi Bono" is not heard**, or other talk sets it off | Say it, then wait for "Go ahead". Lower `live.listen_confidence` (0.45) if it is missed, raise it (0.7) if other talk sets it off. Use a headset, so the microphone does not hear the engineer. |
 | **No map and no engineer in one game** | Set Game to `auto` in the Settings tab; a fixed game ignores the other one. |
 | **A different voice** than your clone | The settings file was not read (look for "settings.json could not be read" in the log), so defaults were used. Fix the JSON, delete the `eleven_*` folders in `%APPDATA%\StintRadio\live_voice`, restart. |

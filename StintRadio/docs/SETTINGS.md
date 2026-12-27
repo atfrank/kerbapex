@@ -52,14 +52,15 @@ Generated from `stintradio/config.py` by `packaging/gen_settings_doc.py`. Settin
 | `countdown_from` | `4` | seconds before the reference's braking point the countdown starts (1..6) |
 | `speak_gear` | `True` | after "brake", the gear the reference lap used in the corner |
 | `short_shift` | `True` | "short shift" where the reference changes up early out of a corner |
-| `voice_engine` | `windows` | windows (offline) / kokoro (free, on this PC; install it once with python -m stintradio kokoro install) / elevenlabs (voice.elevenlabs_voice_id; phrases are made once with ELEVENLABS_API_KEY and cached) |
+| `voice_engine` | `windows` | windows (offline) / kokoro (free, on this PC; install it once with python -m stintradio kokoro install) / qwen (free, on this PC's graphics card, any voice; see the user guide) / elevenlabs (voice.elevenlabs_voice_id; phrases are made once with ELEVENLABS_API_KEY and cached) |
 | `lan` | `False` | let other devices on the home network (a laptop) open the read-only race page /race |
-| `radio_engine` | `""` | voice for the engineer's sentences: kokoro / chatterbox (free, on this PC, cloned from your countdown words) / elevenlabs / windows; blank = the same as voice_engine |
+| `radio_engine` | `""` | voice for the engineer's sentences: kokoro / qwen / chatterbox (free, on this PC, cloned from your countdown words) / elevenlabs / windows; blank = the same as voice_engine |
 | `chatterbox_voice` | `""` | a reference WAV of your voice for Chatterbox; blank = made from the countdown clips |
 | `chatterbox_threads` | `4` | CPU threads Chatterbox may use (low, so the game keeps its frames) |
 | `kokoro_voice` | `bm_george` | Kokoro's voice: British men bm_george, bm_fable, bm_lewis, bm_daniel; British women bf_emma, bf_isabella, bf_alice, bf_lily; American ones start with am_ and af_ |
 | `kokoro_speed` | `1.1` | how fast Kokoro talks (0.5..2) |
 | `kokoro_threads` | `4` | CPU threads Kokoro may use |
+| `qwen_voice` | `lively` | the recording Qwen takes its voice from: voices/<name>.wav in its folder |
 | `voice_rate` | `3` | Windows voice speed (-10..10) |
 | `voice_boost_db` | `12.0` | how much the cues are compressed and lifted (louder over the engine; 0 = as spoken) |
 | `duck_game_db` | `9.0` | how far the game's own volume is turned down while the engineer speaks (0 = never) |
