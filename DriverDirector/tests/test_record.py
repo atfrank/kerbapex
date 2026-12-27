@@ -303,6 +303,14 @@ def test_the_profile_ending_picks_the_card_of_the_race(tmp_path, monkeypatch):
     assert ("click", d.MENU_VIEW_RESULTS[1], d.MENU_VIEW_RESULTS_Y) in acts
 
 
+def test_the_profile_ending_is_skipped_when_no_driver_is_set(tmp_path, monkeypatch):
+    from driverdirector.config import DirectSettings
+    d, acts = _profile_director(tmp_path, monkeypatch)
+    d.s.direct.results_driver = DirectSettings().results_driver        # the default names nobody
+    paths = d.record()
+    assert paths["main"] and d.results_path is None and not acts
+
+
 def test_the_profile_ending_is_skipped_for_another_driver_or_an_old_race(tmp_path, monkeypatch):
     d, acts = _profile_director(tmp_path, monkeypatch)
     d.s.direct.results_driver = "Somebody Else"

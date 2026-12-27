@@ -23,8 +23,8 @@ def test_space_needed_grows_with_length_and_passes():
 
 def test_raw_recordings_are_told_from_finished_videos(tmp_path):
     raw = _video(tmp_path, "LusailInternationalCircuit-20261007-R1 (7).mp4", 5)
-    done = _video(tmp_path, "Daytona-International-Speedway_2026-11-14_Race_Aaron-Frank.mp4", 9)
-    joined = _video(tmp_path, "RaceRoom_2026-11-14_2-races_Aaron-Frank.mp4", 1)
+    done = _video(tmp_path, "Daytona-International-Speedway_2026-11-14_Race_Alex-Hartley.mp4", 9)
+    joined = _video(tmp_path, "RaceRoom_2026-11-14_2-races_Alex-Hartley.mp4", 1)
     assert rr.is_raw(raw) and not rr.is_raw(done) and not rr.is_raw(joined)
     assert rr.finished_videos(str(tmp_path)) == [done, joined]         # oldest first, raw files left out
 
@@ -38,9 +38,9 @@ def test_full_drive_is_refused_before_anything_starts(tmp_path):
 
 def test_make_room_deletes_oldest_finished_videos_only(tmp_path):
     raw = _video(tmp_path, "LusailInternationalCircuit-20261007-R1.mp4", 99)
-    old = _video(tmp_path, "Spa_2026-10-01_Race_Aaron-Frank.mp4", 50)
-    kept = _video(tmp_path, "Spa_2026-10-02_Race_Aaron-Frank.mp4", 40)
-    new = _video(tmp_path, "Spa_2026-11-14_Race_Aaron-Frank.mp4", 1)
+    old = _video(tmp_path, "Spa_2026-10-01_Race_Alex-Hartley.mp4", 50)
+    kept = _video(tmp_path, "Spa_2026-10-02_Race_Alex-Hartley.mp4", 40)
+    new = _video(tmp_path, "Spa_2026-11-14_Race_Alex-Hartley.mp4", 1)
     free = lambda d: (100 if old.exists() else 300) * rr.GB
     said = []
     rr.check_space(str(tmp_path), 60 * 60, 2, make_room=True, keep=(str(kept),), free=free, say=said.append)
@@ -63,12 +63,12 @@ def test_join_chapters_and_draft():
     assert ch[0] == (0.0, "Interlagos: race start (finished P15)")
     assert ch[3] == (1025.0, "Daytona: race start (finished P6)")
     assert [t for t, _ in ch] == sorted(t for t, _ in ch) and len(ch) == 6
-    drafts = [{"title": "Aaron Frank | Interlagos Race | RaceRoom Racing Experience", "tags": ["simracing"],
+    drafts = [{"title": "Alex Hartley | Interlagos Race | RaceRoom Racing Experience", "tags": ["simracing"],
                "description": "First race.\n\nMade with DriverDirector."},
-              {"title": "Aaron Frank | Daytona Race | RaceRoom Racing Experience", "tags": [],
+              {"title": "Alex Hartley | Daytona Race | RaceRoom Racing Experience", "tags": [],
                "description": "Second race.\n\nMade with DriverDirector."}]
     d = rr.join_draft(drafts, [1025.0, 3684.0], [15, 6])
-    assert d["title"] == "Aaron Frank | Interlagos + Daytona | RaceRoom Racing Experience"
+    assert d["title"] == "Alex Hartley | Interlagos + Daytona | RaceRoom Racing Experience"
     lines = d["description"].splitlines()
     assert lines[:2] == ["First race.", "Second race."] and "Chapters" in lines
     assert "0:00 Interlagos: race start (finished P15)" in lines and "17:05 Daytona: race start (finished P6)" in lines
