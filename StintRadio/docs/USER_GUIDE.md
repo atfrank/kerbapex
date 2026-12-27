@@ -171,6 +171,14 @@ OneDrive uploads.
 (`recording.minutes`) and stops while 10 GB is left (`recording.keep_free_gb`). A recording cut short by a crash still plays.
 When the drive of your folder drops out (a USB drive can), the recording goes to *Videos\KerbApex* instead, or goes on in a second file.
 
+**Moving to another drive:** put a folder in *When finished, move to*. Every finished recording then goes there while you are not driving;
+the original is removed only when the copy is proven the same. If that drive is full or does not answer, the recording stays where it is and
+is tried again after the next one. Recording straight to a fast inner drive and moving afterwards is safer than recording to a USB drive.
+
+**YouTube:** *Upload to YouTube…* lets you pick a recording and shows the title and text it will get (from the replay of that race, so the
+replay must still be in RaceRoom's folder). It uploads as a private draft; you make it public yourself, on YouTube. YouTube must be connected in
+DriverDirector. This runs from the source download only.
+
 A higher resolution than your screen's: AMD's Virtual Super Resolution lets the game run at one, and the recorder follows the game's
 window. It costs the game as much as a real screen of that size would.
 

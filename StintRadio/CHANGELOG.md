@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Live recordings move to another drive by themselves** (`recordings.py`, setting `recording.move_to`, Studio: "When finished, move to"). It
+  waits while you drive or record, and removes the original only after the copy was read back and is the same. When the other drive drops
+  out or is full, the recording stays where it is.
+- **Upload to YouTube for live recordings** (Studio tab): a private draft, with the track, car and result from the race's replay. You see
+  the title and text first.
 - **Record while you drive** (Studio tab, `livecapture.py`): the game, the overlay, your camera in a box you can place, and the sound on four
   tracks (everything, game, microphone, engineer), with a hidden OBS of KerbApex's own. Start and stop by hand, or by itself with every race;
   it stops when you are back in the main menu. Your own OBS is copied, never changed. The graphics card's encoder does the work, OBS runs

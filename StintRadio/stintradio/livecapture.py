@@ -438,9 +438,11 @@ class Recorder:
     def __init__(self, cfg: RecordingSettings, port: int = 6420, obs: Optional[Obs] = None, game: Optional[Game] = None,
                  now: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
                  free: Callable[[str], int] = lambda d: shutil.disk_usage(d).free, fetch: Callable[[str], Optional[dict]] = ask,
-                 engineer: Callable[[], bool] = voicewindow.is_open, load: Optional[Callable[[], RecordingSettings]] = None) -> None:
+                 engineer: Callable[[], bool] = voicewindow.is_open, load: Optional[Callable[[], RecordingSettings]] = None,
+                 finished: Callable[[], None] = lambda: None) -> None:
         self.cfg, self.base = cfg, f"http://127.0.0.1:{port}"
         self.load = load or (lambda: self.cfg)
+        self.finished = finished                                 # called after every recording
         self.obs, self.game = obs or Obs(), game or Game()
         self.now, self.sleep, self.free, self.fetch, self.engineer = now, sleep, free, fetch, engineer
         self.where = self.to = folder(cfg)
@@ -598,6 +600,7 @@ class Recorder:
             return self._failed(e)
         self.obs.close()
         self.say("off", f"Recorded: {self.last['why']}.", **self.last)
+        self.finished()
         return 0
 
     def watch(self) -> int:
@@ -654,6 +657,7 @@ class Recorder:
     def _after(self) -> bool:
         """After a recording: True when you stopped it yourself, so the same race is not started again."""
         stop_file().unlink(missing_ok=True)
+        self.finished()
         if self.last["why"] == "the drive is nearly full":
             raise Problem("The drive is nearly full: recording has stopped.")
         return self.last["why"] == "stopped"
@@ -717,6 +721,13 @@ def spawn(*args: str) -> None:
                      stderr=subprocess.DEVNULL, creationflags=DETACHED | NO_WINDOW | BELOW_NORMAL)
 
 
+def move_soon() -> None:
+    """Recordings go to their other drive in a program of its own, so a race that starts meanwhile is not kept waiting."""
+    if Settings.load().recording.move_to:
+        subprocess.Popen(command("move"), cwd=str(Path(__file__).resolve().parent.parent), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, creationflags=DETACHED | NO_WINDOW | BELOW_NORMAL)
+
+
 def request_start() -> None:
     """Record now: through the recorder that is waiting, or with a new one."""
     if read_status().get("state") in ("waiting", "preparing"):
@@ -740,6 +751,9 @@ def main(argv: list) -> int:
     if what == "stop":
         request_stop()
         return 0
+    if what in ("move", "draft", "upload"):
+        from .recordings import main as afterwards
+        return afterwards(argv, s.recording, out)
     if what not in ("setup", "start", "watch"):
         out(__doc__)
         return 2
@@ -756,5 +770,5 @@ def main(argv: list) -> int:
             return 1
         return 0
     now_file().unlink(missing_ok=True)
-    rec = Recorder(s.recording, s.port, load=lambda: Settings.load().recording)
+    rec = Recorder(s.recording, s.port, load=lambda: Settings.load().recording, finished=move_soon)
     return rec.once() if what == "start" else rec.watch()

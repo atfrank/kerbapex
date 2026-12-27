@@ -27,4 +27,4 @@ is not in it.
 
 Recording while you drive (Studio) uses the microphone and the camera only when you tick them, and only while the recorder is on; with
 *By itself* on, they are opened while it waits for a race, and nothing is saved until the recording starts. Recordings stay in the
-folder you chose. The recorder's OBS is controlled over a port of this PC with a new random password at every start.
+folder you chose, or move to the one you set for finished ones. *Upload to YouTube…* sends one to your channel as a private draft, only when you press it. The recorder's OBS is controlled over a port of this PC with a new random password at every start.
