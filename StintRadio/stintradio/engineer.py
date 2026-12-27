@@ -11,6 +11,7 @@ from typing import Callable, Optional
 
 from driverdirector.phrasing import say_across, w as words
 
+from .advice import Advice, size
 from .recall import REPEAT_LAPS, Recall
 
 ORD = ["", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"]
@@ -98,7 +99,11 @@ class Engineer:
     _said_lap: dict = field(default_factory=dict)    # (kind, corner number) -> lap it was last said
     plan_mode: bool = False               # coaching comes as one plan at the start of each lap, not corner by corner
     plan: list = field(default_factory=list)         # the things to try this lap: [{n, name, kind, text}]
-    recall: Recall = field(default_factory=Recall)   # what was heard on which lap: not the same corner tip every lap
+    recall: Recall = field(default_factory=Recall)   # what was heard on which lap
+    advice: Advice = field(default_factory=Advice)   # what the driver was told to work on, and whether it was fixed
+    _battles: dict = field(default_factory=dict)     # (rival, side, where) -> how often it was heard
+    _alerted: dict = field(default_factory=dict)     # car behind -> it has dropped back since the last alert about it
+    _line_n: int = 0                                 # the corner of the latest line comment
     _plans: int = 0                                  # plans heard so far, for the way the next one begins
 
     def __post_init__(self):
@@ -130,17 +135,48 @@ class Engineer:
         if not self.plan_mode:
             return out
         self.plan = self.make_plan(notes)
-        out = [m for m in out if m.kind not in ("habit", "debrief")]       # the plan says it, once, for the lap ahead
-        lap = self._laps                                                    # only what was not heard in the last few laps
-        news = [p for p in self.plan if self.recall.due(("plan", p["n"], p["kind"]), lap)]
-        text = plan_text(self.driver, [p["text"] for p in news], self._plans)
-        if text:
-            note = self.recall.later(*((("plan", p["n"], p["kind"]), lap) for p in news))
+        adv = self.advice
+        adv.lap_done(notes)
+        line = next((m for m in out if m.kind == "line"), None)            # its corner is not in the plan as well
+        # the plan says what to work on, and the advice notes say what came of it: no other corner talk
+        out = [m for m in out if m.kind not in ("habit", "debrief", "praise")]
+        done = adv.fixed()
+        if done:
+            names = list(dict.fromkeys(adv.items[k]["name"] for k in done))
+            both = " and ".join(names[:2])
+            out.append(Msg(self.pick(f"{both} {'are' if len(names) > 1 else 'is'} sorted now, good job.",
+                                     f"You've fixed {both}. That's done.",
+                                     f"That's {both} put right. Nice work."), priority=2, kind="praise",
+                           said=adv.heard(fixed=tuple(done))))
+        by_n = {n.n or _corner_no(n.corner): n for n in notes}
+        told, parts = [], []
+        follow = adv.follow_up()
+        if follow is not None:
+            parts.append(follow[0][:1].upper() + follow[0][1:])
+            told.append(follow[1])
+        fresh, back = [], []
+        for p in self.plan:
+            if (line is not None and p["n"] == self._line_n) or p["n"] in {k[0] for k in done} or p["kind"] == "loss":
+                continue                      # its corner has been talked about just now, or there is nothing definite to try
+            if self._laps > self.settle and not p["habit"]:
+                continue                      # settled in: one lap's slip is not worth a word
+            how = adv.may_tell(p["n"], p["kind"])
+            if how and len(told) < MAX_PLAN and not (how == "back" and back):
+                (back if how == "back" else fresh).append(p)
+                told.append((p["n"], p["kind"], p["name"], size(p["kind"], by_n[p["n"]]) if p["n"] in by_n else None))
+        if back:
+            name, text = back[0]["name"], back[0]["text"]
+            parts.append(f"{name[:1].upper()}{name[1:]} had been fixed but it's slipping again. {text[:1].upper()}{text[1:]}.")
+        if fresh:
+            parts.append(plan_text(self.driver if not parts else "", [p["text"] for p in fresh], self._plans))
+        if parts:
+            note = adv.heard(*told)
 
             def heard() -> None:
                 self._plans += 1
                 note()
-            out.append(Msg(text, priority=1, expires=30.0, kind="plan", said=heard))
+            out.append(Msg(" ".join(parts), priority=1, expires=30.0, kind="plan", said=heard))
+        adv.save()
         return out
 
     def make_plan(self, notes: list, k: int = 3) -> list:
@@ -151,14 +187,14 @@ class Engineer:
             if i["corner"] in seen:
                 continue
             seen.add(i["corner"])
-            plan.append({"n": i["corner"], "name": i["name"], "kind": i["kind"], "text": plan_item(i["tip"], i["name"])})
+            plan.append({"n": i["corner"], "name": i["name"], "kind": i["kind"], "text": plan_item(i["tip"], i["name"]), "habit": i["cost"] >= 0.05})
         for n in sorted((n for n in notes if n.delta >= 0.08), key=lambda n: -n.delta):
             num = n.n or _corner_no(n.corner)
             if num in seen:
                 continue
             seen.add(num)
             plan.append({"n": num, "name": n.corner.replace("corner", "turn"), "kind": TIP_KINDS.get(_tip(n), "loss"),
-                         "text": plan_item(_tip(n), n.corner.replace("corner", "turn"))})
+                         "text": plan_item(_tip(n), n.corner.replace("corner", "turn")), "habit": False})
         return plan[:k]
 
     def _lap_done(self, lap_time: float, ref_time: Optional[float], ref_source: str, best_before: Optional[float],
@@ -400,6 +436,8 @@ class Engineer:
         worst, off = None, 0.0
         for n in notes:
             o = n.apex_off
+            if self.plan_mode and (("line", n.n) in self._said_lap or (n.n, "apex") in self.advice.items):
+                continue                  # said before: the advice notes follow it up
             if o is not None and abs(o) > off and abs(o) >= WIDE_M and (n.n, "apex") not in self.announced:
                 worst, off = n, abs(o)
         if worst is None:
@@ -407,6 +445,7 @@ class Engineer:
         if self._laps - self._said_lap.get(("line", worst.n), -9) < REPEAT_LAPS:
             return None                   # not the same corner's line again so soon
         self._said_lap[("line", worst.n)] = self._laps
+        self._line_n = worst.n
         name = self.names.get(worst.n) or worst.corner.replace("corner", "turn")
         across = say_across(off)
         if worst.apex_off < 0:
@@ -416,7 +455,8 @@ class Engineer:
         else:
             text = self.pick(f"{name.capitalize()}, you cut inside your line by {across} at the apex.",
                              f"You were {across} tighter than your best line at the apex in {name}.")
-        return Msg(text, priority=2, expires=25.0, kind="line")
+        said = self.advice.heard((worst.n, "apex", name, None)) if self.plan_mode and worst.apex_off < 0 else None
+        return Msg(text, priority=2, expires=25.0, kind="line", said=said)
 
     def nailed(self, note, now: float) -> Optional["Msg"]:
         """Right after a corner: a short "that's the one" when it matched or beat the reference with none of the known
@@ -496,7 +536,16 @@ class Engineer:
         key = ("battle", name, side, where)
         if not self.recall.due(key, self._laps, much, tol=0.1):       # the same place, and about the same time: they know
             return None
-        heard = self.recall.later((key, self._laps, much))
+        note, times = self.recall.later((key, self._laps, much)), self._battles.get(key, 0)
+
+        def heard() -> None:
+            self._battles[key] = times + 1
+            note()
+        if times and self.recall.said[key][1] - much < 0.1 and much - self.recall.said[key][1] < 0.1:
+            if times > 1 or side == "gain":
+                return None                       # said twice and nothing changed: they know
+            return Msg(f"Still losing it to {who} in {loss_where}, about {say_delta(loss)} a lap.", priority=2, expires=20.0,
+                       kind="gap", said=heard)
         if loss >= BATTLE_LOSS:
             return Msg(self.pick(f"You're losing most to {who} in {loss_where}, about {say_delta(loss)} a lap.",
                                  f"{who} is taking {say_delta(loss)} a lap off you through {loss_where}.",
@@ -513,11 +562,18 @@ class Engineer:
         """Position and gaps every couple of minutes, sooner when a car behind gets close or the car ahead comes back."""
         out: list[Msg] = []
         prev_b, prev_a = self._last_gap.get("behind"), self._last_gap.get("ahead")
+        if gap_behind is not None and gap_behind > BACK_OFF_S:
+            self._alerted = {k: True for k in self._alerted}          # dropped back: when they return it is news again
+        again = self._alerted.get(behind or "")
         if (gap_behind is not None and gap_behind < 0.6 and (prev_b is None or prev_b >= 0.6)
-                and now - self._last_alert > 25):
+                and now - self._last_alert > 25 and (again is not False or now - self._last_alert > 180)):
             self._last_alert = now
+            self._alerted[behind or ""] = False
             who = first_name(behind)
-            out.append(Msg(self.pick(*((f"{who} is right behind you, within half a second.", f"Pressure from {who}, half a second back.",
+            if again is not None:                                     # they were here before: say so
+                out.append(Msg(f"{who or 'The car behind'} is back on you, within half a second.", priority=0, expires=6.0, kind="gap"))
+            else:
+                out.append(Msg(self.pick(*((f"{who} is right behind you, within half a second.", f"Pressure from {who}, half a second back.",
                                        f"{who} is all over you, defend.") if who else
                                       ("Car behind, within half a second.", "Pressure behind, they're close.",
                                        "Car behind is right with you, defend."))),
@@ -562,6 +618,8 @@ CHECKS = {
 }
 SOFT_BRAKE_PCT = 15.0
 NAILED_DELTA = 0.03        # a corner this close to the reference (or quicker), with no habit showing, is "nailed"
+MAX_PLAN = 2               # things said in one plan: more is not remembered while driving
+BACK_OFF_S = 1.5           # a car behind that dropped this far back and returns is worth another alert
 BATTLE_LOSS = 0.06         # seconds a lap in one segment before the car ahead's gain is worth a call
 BIG_LOSS = 0.25            # settled in: the biggest-loss debrief is only said for a corner that cost at least this
 WIDE_M = 2.0               # metres outside the reference line at the apex

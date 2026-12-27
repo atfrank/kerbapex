@@ -181,6 +181,8 @@ class LiveService:
             from .ducking import Ducker
             self.ducker = Ducker(float(getattr(c, "duck_game_db", 0.0)), data_dir() / "duck_state.json")
             voice.OUTPUT = getattr(c, "audio_out", "")
+            if getattr(c, "style", "countdown") == "engineer" and getattr(c, "radio_effect", True):
+                folder = voice.radio_folder(folder)       # the engineer counts down himself: the same radio as his sentences
             self.speaker = voice.Speaker(voice.master_folder(folder, self.drive), ducker=self.ducker)
         if getattr(c, "style", "countdown") == "engineer":
             from .engineer import Engineer
@@ -244,7 +246,7 @@ class LiveService:
         style only, not in the corner-guide laps (that call already names the turn) and not in a replay (video runs)."""
         on = self.turn_calls_on if self.turn_calls_on is not None else getattr(self.cfg, "turn_calls", True)
         eng = self.engineer
-        if not on or eng is None or self.replaying or s.speed <= 60 or self._guiding(s):
+        if not on or not self._brake_calls() or eng is None or self.replaying or s.speed <= 60 or self._guiding(s):
             return
         lo, hi = self.TURN_ETA
         v = s.speed / 3.6
@@ -272,6 +274,36 @@ class LiveService:
             self._said_turn.add(key)
             self._radio(replace(eng.turn_call(c.n, where), said=self.turn_recall.later((c.n, lap, c.apex))))
         self._said_turn = {k for k in self._said_turn if s.lap <= k[0] <= s.lap + 1}
+
+    def _brake_calls(self) -> bool:
+        return bool(getattr(self.cfg, "brake_calls", True))
+
+    def _set_brake_calls(self, on: bool) -> None:
+        """"Stop the braking calls" on the radio: kept in the settings, so a restart (a new feature going live) does not undo it."""
+        self.cfg.brake_calls = on
+        if on:                                            # asked for: also what was switched off by itself
+            self.turn_calls_on = self.brake_marks_on = None
+            self.turn_recall.clear()
+        try:
+            from .config import Settings
+            st = Settings.load()
+            st.live.brake_calls = on
+            st.save()
+        except (OSError, ValueError) as e:                # it still holds until the restart
+            self.error = f"braking calls: not saved ({type(e).__name__})"
+
+    def _talking(self) -> bool:
+        """The driver is asking something."""
+        return self.ptt is not None and bool(getattr(self.ptt, "recording", False))
+
+    def _advice(self, s):
+        """What was already said about this track's corners in this car (advice.py), also from before a restart."""
+        from .advice import Advice
+        keep = self._learn() and not self.replaying and getattr(self.cfg, "game", "") != "replay"
+        a = Advice(data_dir() / "advice.json" if keep else None, f"{LP.key(s.track)}|{LP.key(s.car)}")
+        if self.coach:
+            a.corners(self.coach.corners)
+        return a
 
     def _brake_mark(self, s, c) -> str:
         """Where the reference brakes for this corner, by what the driver can see (landmarks.py); '' when that is not known."""
@@ -599,6 +631,8 @@ class LiveService:
         if ans.command in ("turns_on", "turns_off"):
             self.turn_calls_on = ans.command == "turns_on"
             self.turn_recall.clear()                    # asked for: every turn is named again from here
+        elif ans.command in ("brakes_on", "brakes_off"):
+            self._set_brake_calls(ans.command == "brakes_on")
         elif ans.command in ("marks_on", "marks_off"):
             self.brake_marks_on = ans.command == "marks_on"
             self.turn_recall.clear()
@@ -807,6 +841,8 @@ class LiveService:
         self.coach = Coach(ref, track, track_len, getattr(self.reader, "TURN_SIGN", 0)) if ref else None
         if ref is not None:
             self._learn_sectors(track, self.coach.ref)        # a reference with sector times tells where the sectors end
+            if self.engineer is not None:
+                self.engineer.advice.corners(self.coach.corners)
         self.ref_info = ({"source": ref.source, "time": ref.time, "corners": len(self.coach.corners),
                           **({"driver": who} if who else {})} if ref else {})
 
@@ -861,6 +897,8 @@ class LiveService:
                 self._guide_from, self._said_guide = None, set()
                 self.turn_recall.clear()
                 self._reference(s)
+                if self.engineer is not None:
+                    self.engineer.advice = self._advice(s)
             self._session_step(s)                    # a new session, or the pit lane: before this reading is used
             prev_lap = self.builder.lap
             done = self.builder.add(s)
@@ -921,13 +959,16 @@ class LiveService:
                 self.rolling.popleft()
             if self.coach and self.cues and self.speaker and self.coaching and not in_pit:
                 mode = getattr(self.cfg, "countdown", "all") if self.engineer is not None else "all"
-                if mode == "all":
+                free = self.speaker.free() and not self._talking()          # one person: he does not talk over himself, or over the driver
+                if not self._brake_calls():
+                    corners = []
+                elif mode == "all":
                     corners = self.coach.corners
                 elif mode == "focus" and self.engineer.focus:
                     corners = [c for c in self.coach.corners if c.n == self.engineer.focus]
                 else:
                     corners = []
-                for clip in self.cues.due(s.dist, s.speed, s.track_len, corners):
+                for clip in self.cues.due(s.dist, s.speed, s.track_len, corners, free, self.speaker.epoch):
                     self.speaker.say(clip)
                 if self.engineer is not None and self.engineer.focus:
                     fc = next((c for c in self.coach.corners if c.n == self.engineer.focus), None)
@@ -966,10 +1007,12 @@ class LiveService:
                     tc = (self.coach.corners if tmode == "all" or guiding else
                           [c for c in self.coach.corners if self.engineer is not None and c.n == self.engineer.focus])
                     for clip in self.cues.throttle_due(s.dist, s.speed, s.throttle, s.track_len, tc):
-                        self.speaker.say(clip)
+                        if free:
+                            self.speaker.say(clip)
                 if getattr(self.cfg, "short_shift", True):
                     for clip in self.cues.shift_due(s.dist, s.speed, s.gear, s.track_len, self.coach.shifts):
-                        self.speaker.say(clip)
+                        if free:
+                            self.speaker.say(clip)
             if self.coach and not in_pit:
                 self._look_step(s)
                 cur = LP.Lap(s.track, s.car, 0.0, "live", self.builder.cur)
@@ -1044,7 +1087,8 @@ class LiveService:
         self.setup_log.new_session()
         self.pit_plan = None                                # the driver's pit plan was for the last session
         if self.engineer is not None:
-            self.engineer = Engineer(seed=random.randrange(1 << 30), driver=self._driver_name(), settle=int(getattr(self.cfg, "coach_laps", 5)), plan_mode=bool(getattr(self.cfg, "lap_plan", True)))
+            self.engineer = Engineer(seed=random.randrange(1 << 30), driver=self._driver_name(), settle=int(getattr(self.cfg, "coach_laps", 5)), plan_mode=bool(getattr(self.cfg, "lap_plan", True)),
+                                     advice=self.engineer.advice)        # what was said in practice is not news in the race
             if self.radio is not None:
                 self.radio.driver = self.engineer.driver
         if self.watch is not None:

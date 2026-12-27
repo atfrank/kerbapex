@@ -135,15 +135,15 @@ def test_the_plan_leaves_out_what_was_just_said():
     assert first.startswith("Alex, for the upcoming lap, try ") and "turn four" in first
     assert _plan(e, 2, four(2)) == ""                                 # now a habit, but the same advice
     assert [p["n"] for p in e.plan] == [4]                            # still the plan, only not said
-    third = _plan(e, 3, four(3), _note(3, 7, 0.2))
+    third = _plan(e, 3, four(3), _note(3, 7, 0.2, brake_diff=-20.0))
     assert "turn seven" in third and "turn four" not in third and not third.startswith("Alex, for the upcoming")
-    fourth = _plan(e, 4, four(4), _note(4, 7, 0.2))
+    fourth = _plan(e, 4, four(4), _note(4, 7, 0.2, brake_diff=-20.0))
     assert "turn four" in fourth and "turn seven" not in fourth
 
 
 def test_a_plan_that_was_not_heard_is_said_on_the_next_lap():
     e = Engineer(plan_mode=True)
-    assert _plan(e, 1, _note(1, 4, 0.25), hear=False) and _plan(e, 2, _note(2, 4, 0.25))
+    assert _plan(e, 1, _note(1, 4, 0.25, brake_diff=-20.0), hear=False) and _plan(e, 2, _note(2, 4, 0.25, brake_diff=-20.0))
     assert len(set(PLAN_STARTS)) == len(PLAN_STARTS)
 
 

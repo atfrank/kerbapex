@@ -200,7 +200,8 @@ class KokoroVoice(ChatterboxVoice):
         return f"kokoro_{self.voice}_{self.speed:g}"
 
     UP = ("am_fenrir:0.35", 1.12)                                  # livelier: a brighter voice mixed in, and quicker
-    TAKES = (("am_fenrir:0.35", 1.06), ("bm_fable:0.35", 1.0))     # the other takes of each countdown word
+    TAKES = (("", 1.06), ("", 0.97))                               # the other takes of each countdown word: the same voice, or the
+                                                                   # braking calls sound like somebody else
 
     def _styled(self, blend: str, faster: float) -> dict:
         return {"voice": f"{self.voice}+{blend}" if blend else self.voice, "speed": round(min(2.0, self.speed * faster), 3)}

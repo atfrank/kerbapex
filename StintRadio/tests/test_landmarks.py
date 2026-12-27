@@ -184,9 +184,9 @@ def test_off_by_setting_and_by_radio(tmp_path):
     svc.brake_marks_on = True
     drive(svc, n=2)
     assert spoken == ["Turn one.", "Turn one, brake just after the hundred board."]
-    for t in ("Stop calling the braking points", "no more boards please", "turn off the landmarks"):
+    for t in ("Stop calling the braking boards", "no more boards please", "turn off the landmarks"):
         assert ask.parse_command(t) == "marks_off", t
-    for t in ("Call the braking points", "turn on the landmarks", "start calling the boards"):
+    for t in ("Call the braking boards", "turn on the landmarks", "start calling the boards"):
         assert ask.parse_command(t) == "marks_on", t
     for t in ("There are no boards at turn three", "turn off the board at turn three", "what are my braking points"):
         assert ask.parse_command(t) is None, t

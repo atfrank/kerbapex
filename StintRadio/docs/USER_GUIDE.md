@@ -61,6 +61,10 @@ The first laps on a new car and track have no reference. Drive a few clean laps;
   laps the engineer takes pictures of the game at the braking points, has Claude read what stands there, tells you how many marks he
   found and calls those from then on. Drive in the view you race in, by day if you can. The game has to be the window in front;
   borderless window mode is the safest. "Stop taking pictures" ends it; what you named yourself stays.
+- **He says it once, then follows it up.** Advice for a corner is not repeated every lap. After a few laps he tells you what came of it:
+  sorted, better, or still there. A fixed corner is not mentioned again unless the problem returns.
+- **"Stop the braking calls"** silences the countdowns, turn numbers and where-to-brake calls and leaves everything else on. "Braking calls
+  back on" brings them back. He also skips a braking call when he is in the middle of saying something.
 - Braking countdowns for the corner you are working on (`live.countdown`: focus, all or off).
 
 **Setup changes.** Tell the engineer what you changed: "I changed my rear wing to six", "I went up two clicks on the wing", "I set the

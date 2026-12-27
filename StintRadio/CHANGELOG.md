@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **One engineer**: the braking calls use only the engineer's own voice and the same team radio as his sentences; before, they were a second,
+  cleaner voice with other voices mixed in. He never says two things at a time: a braking call that is due while he (or you) is talking is
+  skipped whole for that pass, never late and never from the middle, and once he counts, nothing else starts until "brake".
+- **"Stop the braking calls"** (`live.brake_calls`): silences the countdown, turn numbers and where-to-brake calls, and nothing else. "Braking
+  calls back on" undoes it. Kept over a restart. Before, the countdown could not be switched off by radio.
+- **He remembers what he told you** (`advice.py`): with the lap plan on, each corner's advice is said once, watched, and followed up after three laps:
+  sorted (after three clean laps, said once), better (with the numbers), or still there (said once more, then left alone). No corner is
+  talked about more than that, at most two things are said in a plan, and vague tips are gone. Kept
+  over sessions and restarts for three hours per track and car. The car ahead's gain, a rival right behind and fuel saving are followed up the same way.
 - **"Look for the braking boards"** (`boardlook.py`): the engineer takes up to three pictures of the game on the way to each braking point (60 m and 30 m before it, and at it), has Claude read which board, cone or other landmark really stands there, and calls that instead of the estimated board. One corner: "look for the board at turn three"; "stop taking pictures" ends it. A mark has to be seen in two pictures to count. Where the pictures are clear and show nothing, only the turn number is said; where they are not clear, the estimate stays. What you named yourself is never replaced. He takes pictures only after you ask, only while the game is the window in front; StintRadio does not save them, and they go to Claude through your own CLI login.
 - **"Tell me when the tyres are up to temperature"**: the engineer calls it once, when all four tyres are in their window, or have reached a temperature you name ("tell me when they are at eighty-five degrees"). RaceRoom gives its own window; Le Mans Ultimate gives none, so there it is a rule of thumb per compound, and the engineer says so. A tyre that is over the window is named. Not called in the pits.
 - **A restart no longer loses a feature build**: StintRadio finds the build that was going (and the ones waiting) again, waits for it and puts it in; one that died is built again once.

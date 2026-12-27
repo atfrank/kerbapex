@@ -59,6 +59,8 @@ class LiveSettings(BaseModel):
     brake_marks: bool = True           # with the turn number, where to brake by what you can see ("Turn one, brake just after the hundred
                                        # board."): the distance board nearest the reference's braking point, worked out (no sim says which
                                        # boards are there), or what you named ("turn three, brake at the bridge"), kept per track
+    brake_calls: bool = True           # the spoken braking calls: the countdown, the turn numbers and where to brake. Off silences only those; also
+                                       # by radio ("stop the braking calls" / "braking calls back on"), which is kept over a restart
     briefing: bool = True              # engineer style: before each session (practice, qualifying, race) a short briefing from your earlier
                                        # runs here: the lap to beat and the corners to work on, said as advice for laps not yet driven
     coach_laps: int = 5                # engineer style: full coaching for this many laps, then only what is needed (a lap time

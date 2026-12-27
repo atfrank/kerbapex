@@ -25,7 +25,12 @@ SYSTEM = (
     "contain the answer, say you do not have that. Never invent numbers. Write numbers the way they are spoken (lap times "
     "like 'one forty-three four'). No lists, no markdown, no emoji. No filler such as 'stand by'.\n\n"
     "Answer with ONE JSON object and nothing else: "
-    '{"reply": "<what you say>", "job": null, "remember": null, "forget": null, "build": null}.\n'
+    '{"reply": "<what you say>", "job": null, "remember": null, "forget": null, "build": null, "switch": null}.\n'
+    "switch: when the driver asks, in any words, to stop or bring back calls you make: \"brakes_off\" / \"brakes_on\" (the spoken "
+    "braking calls: countdown, turn numbers, where to brake; everything else stays), \"turns_off\" / \"turns_on\" (only the turn "
+    "numbers), \"coaching_off\" / \"coaching_on\" (all corner talk). reply confirms it in a few words. Otherwise null. Never say calls "
+    "are off without it, and never use build for it.\n"
+    "ADVICE GIVEN: what you already told the driver about corners and what came of it. Refer to it as something you said before.\n"
     "job: only when the driver asks you to do something later or to watch for something; one of "
     '{"when":"laps","n":3,"topic":"tyres"} (report in n laps), {"when":"minutes","n":10,"topic":"fuel"} (report in n '
     "minutes), topics: " + ", ".join(jobs.TOPICS) + '; or {"when":"when","cond":"rain"} (tell me when it happens), '
@@ -114,10 +119,33 @@ MARKS_OFF = re.compile(r"^\W*(?:please\W+)?(?:stop|no more|turn off|switch off|d
 MARKS_ON = re.compile(r"^\W*(?:please\W+)?(?:start|resume|turn on|switch on|enable|bring back|call(?:\s+out)?)\b.{0,20}?" + _MARKS, re.I)
 
 
+_LEAD = r"^\W*(?:(?:please|okay|ok|hey|hi|bono|mate|just|can|could|would|will|you|i want you to|i need you to|let'?s)\W+)*"
+_BRAKES = (r"(?:(?:turn[\s-]+by[\s-]+turn|corner[\s-]+by[\s-]+corner)|(?:brak(?:e|es|ing)|breaking|break)\s+(?:points?\s+)?(?:calls?|call[\s-]?outs?|cues?|"
+           r"countdowns?|counts?|warnings?|commands?|reminders?|instructions?|points?|talk|stuff|zones?)|count(?:ing)?[\s-]?downs?|"
+           r"(?:telling|tell|saying|say|calling|call)\s+(?:me\s+)?(?:out\s+)?(?:when|where|how)\s+to\s+(?:brake|break)|"
+           r"(?:the\s+)?(?:braking|breaking)\W*(?:please|now|for now)?\W*$)")
+_STOP = (r"(?:stop|no more|turn off|switch off|disable|mute|silence|quiet|drop|skip|cut|kill|pause|quit|cancel|enough|lose|"
+         r"(?:give it )?a rest|don'?t|do not|(?:be )?quiet)")
+BRAKES_OFF = re.compile(_LEAD + _STOP + r"\b.{0,30}?\b" + _BRAKES
+                        + r"|" + _LEAD + r"(?:turn|switch)\s+(?:the\s+|your\s+)?" + _BRAKES[:-1] + r")\s+off\b", re.I)
+BRAKES_ON = re.compile(_LEAD + r"(?:start|resume|restart|turn on|switch on|enable|bring back|unmute|give me|i want|call(?:\s+out)?)\b.{0,30}?\b" + _BRAKES
+                       + r"|" + _LEAD + r"(?:turn|switch|put)?\s*(?:the\s+|your\s+)?" + _BRAKES + r"\s+(?:back\s+)?(?:on|back)\b", re.I)
+SWITCHES = {"coaching_off": "Corner coaching off.", "coaching_on": "Corner coaching on.",
+            "turns_off": "Copy, no more turn numbers.", "turns_on": "Copy, I'll call the turn numbers.",
+            "marks_off": "Copy, no more braking boards.", "marks_on": "Copy, I'll call the braking boards.",
+            "brakes_off": "Copy, I'll leave the braking to you. Everything else stays on.",
+            "brakes_on": "Copy, braking calls are back."}
+
+
 def parse_command(text: str) -> Optional[str]:
     """"stop coaching" / "start coaching" and the like, recognised here so it works at once and without Claude. The
     first of the two words in the sentence wins ("stop coaching, start the race" is off). "Stop calling the turns" /
     "call out the turn numbers" switch the turn-number calls (turns_off / turns_on)."""
+    if not _CORNER.search(text) and not re.search(r"\bcoach|\bboards?\b|\blandmarks?\b|\bmarkers?\b", text, re.I):
+        if BRAKES_OFF.search(text) and not re.search(r"\b(?:don'?t|do not|never)\s+(?:stop|mute|silence|drop|skip|cut|turn|switch|pause|quit|cancel)\b", text, re.I):
+            return "brakes_off"
+        if BRAKES_ON.search(text):
+            return "brakes_on"
     if not _CORNER.search(text):                       # "stop calling the braking points"; with a corner it is about that one's landmark
         if MARKS_OFF.search(text):
             return "marks_off"
@@ -313,6 +341,11 @@ def facts(svc) -> str:
             lines.append(extra)
     if eng is not None and eng.focus_name:
         lines.append(f"Corner to work on: {eng.focus_name}, {eng.focus_tip}.")
+    told = eng.advice.facts() if hasattr(eng, "advice") else ""
+    if told:
+        lines.append(f"ADVICE GIVEN: {told}.")
+    if getattr(getattr(svc, "cfg", None), "brake_calls", True) is False:
+        lines.append("The spoken braking calls are off, as the driver asked.")
     wishes = getattr(svc, "wishes", None)
     if wishes is not None and wishes.status():
         lines.append("Features the driver asked for: " + wishes.status())
@@ -492,7 +525,8 @@ def answer(question: str, fact_text: str, client, model: str = "", lookup=None, 
         return Answer(_clip(raw), question=question)
     pick = lambda k: d.get(k) if isinstance(d.get(k), str) and d.get(k).strip() else None
     return Answer(_clip(d["reply"]), d.get("job") if isinstance(d.get("job"), dict) else None, pick("remember"),
-                  pick("forget"), question, build=pick("build"))
+                  pick("forget"), question, build=pick("build") if pick("switch") not in SWITCHES else None,
+                  command=pick("switch") if pick("switch") in SWITCHES else None)
 
 
 def handle(path: Path, svc, key: str, client, language: str = "", post=None, model: str = "",
@@ -530,10 +564,7 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
         return Answer(look, question=question)
     cmd = parse_command(question)
     if cmd:
-        say = {"coaching_off": "Corner coaching off.", "coaching_on": "Corner coaching on.",
-               "turns_off": "Copy, no more turn numbers.", "turns_on": "Copy, I'll call the turn numbers.",
-               "marks_off": "Copy, no more braking points.", "marks_on": "Copy, I'll call the braking points."}[cmd]
-        return Answer(say, question=question, command=cmd)
+        return Answer(SWITCHES[cmd], question=question, command=cmd)
     from .setuplab import wants_setup
     if wants_setup(question) and hasattr(svc, "setup_now"):
         return Answer("", question=question, command="setup")

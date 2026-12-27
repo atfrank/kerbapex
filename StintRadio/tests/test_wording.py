@@ -57,7 +57,7 @@ def test_moods_have_their_own_clips_and_style(tmp_path, monkeypatch):
     monkeypatch.setattr(R.ChatterboxVoice, "speak", lambda self, text, out, ex=0.5: jobs.append(self._job(text, ex)))
     for kw in ({}, {"mood": "up"}, {"take": 2}):
         v.speak("Hi.", tmp_path / "x.wav", **kw)
-    assert [j["voice"] for j in jobs] == ["bm_george", "bm_george+am_fenrir:0.35", "bm_george+bm_fable:0.35"]
+    assert [j["voice"] for j in jobs] == ["bm_george", "bm_george+am_fenrir:0.35", "bm_george"]          # a countdown word: his own voice
     assert jobs[1]["speed"] > jobs[0]["speed"] == 1.0
 
 

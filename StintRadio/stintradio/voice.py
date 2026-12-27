@@ -108,7 +108,7 @@ def silent_folder() -> Path:
 def make_clips_local(cb, boost: float = 12.0, run=subprocess.run) -> Path:
     """The same phrases spoken by a voice made on this PC (`radio.ChatterboxVoice` or `radio.KokoroVoice`), made once and cached per
     voice, so the cues and the engineer's sentences are one voice."""
-    d = data_dir() / "live_voice" / f"{cb.tag}_boost{boost:g}"
+    d = data_dir() / "live_voice" / f"{cb.tag}_boost{boost:g}_v2"      # v2: every take in the engineer's own voice
     d.mkdir(parents=True, exist_ok=True)
     for k, text in phrases(6).items():
         if (d / f"{k}.wav").is_file():
@@ -187,6 +187,30 @@ def master_folder(folder: Path, drive: float = 6.0, run=subprocess.run) -> Path:
     for p in folder.glob("*.wav"):
         master(p, drive, run)
     return folder / f"master{drive:g}"
+
+
+CUE_RADIO = "highpass=f=320,lowpass=f=3300,acompressor=threshold=-22dB:ratio=5:attack=2:release=80,alimiter=limit=0.94:level=false"
+
+
+def radio_folder(folder: Path, run=subprocess.run) -> Path:
+    """The cues through the same team radio as the engineer's sentences (radio.RADIO), so that both are one person on one channel. Made
+    once; without the noise before and after, which would come between the numbers. A cue that cannot be made stays as it was."""
+    from driverdirector.compose import ffmpeg_bin
+    out = folder / "radio"
+    out.mkdir(parents=True, exist_ok=True)
+    for p in folder.glob("*.wav"):
+        o = out / p.name
+        if o.is_file():
+            continue
+        tmp = o.with_suffix(".tmp.wav")
+        try:
+            run([ffmpeg_bin(), "-loglevel", "error", "-y", "-i", str(p), "-af", CUE_RADIO, "-ar", "44100", str(tmp)], check=True,
+                capture_output=True, creationflags=0x08000000 if sys.platform == "win32" else 0)
+            tmp.replace(o)
+        except (OSError, subprocess.CalledProcessError):
+            tmp.unlink(missing_ok=True)
+            o.write_bytes(p.read_bytes())
+    return out
 
 
 OUTPUT = ""                     # live.audio_out: part of a sound output's name ("G325"); blank = the Windows default output
@@ -315,7 +339,11 @@ def play_log(line: str) -> None:
 class Speaker:
     """The one audio channel (Windows plays one sound at a time). Countdown clips (`say`) go out at once, in order, and
     are dropped when `stale` seconds late. Radio calls (`say_file`) wait until `gate()` says it is quiet (a straight)
-    and are dropped when they expire. The most urgent ready item plays first."""
+    and are dropped when they expire. The most urgent ready item plays first.
+
+    One person speaks here: a cue is only begun when `free()`, and once a countdown has begun nothing else starts until its
+    "brake" (`HOLD_S` after each number)."""
+    HOLD_S = 1.6
 
     def __init__(self, folder: Path, play: Callable[[str], None] = _play_sync, stale: float = 0.6,
                  now: Callable[[], float] = time.monotonic, stop: Callable[[], None] = _stop_sync, ducker=None):
@@ -327,6 +355,8 @@ class Speaker:
         self.last_take: dict = {}
         self.lock = threading.Lock()
         self.said: list[str] = []
+        self.speaking = False        # something is being played now
+        self.hold_until = -1e9       # a countdown is going on until then
         self._n = 0
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
@@ -339,6 +369,14 @@ class Speaker:
 
     def say(self, clip: str) -> None:
         self._add(self._take(clip), clip, -1, self.stale, None)
+        counting = clip.startswith("brake_in_") or (clip[:1] == "n" and clip[1:].isdigit())
+        self.hold_until = self.now() + self.HOLD_S if counting else -1e9
+
+    def free(self) -> bool:
+        """Nothing is being said, about to be said, or being counted down."""
+        with self.lock:
+            now = self.now()
+            return not self.speaking and now >= self.hold_until and not any(i["gate"] is None and i["until"] >= now for i in self.items)
 
     def _take(self, clip: str) -> Path:
         """One of the takes of a cue ("n1.wav", "n1~1.wav", ...), not the one used last time."""
@@ -358,6 +396,7 @@ class Speaker:
         with self.lock:
             self.epoch += 1
             self.items.clear()
+            self.hold_until = -1e9
         try:
             self.stop_play()
         except Exception:
@@ -367,11 +406,13 @@ class Speaker:
         with self.lock:
             now = self.now()
             self.items = [i for i in self.items if i["until"] >= now]
-            ready = [i for i in self.items if i["gate"] is None or _safe(i["gate"], i["secs"])]
+            counting = now < self.hold_until             # only the rest of the countdown
+            ready = [i for i in self.items if (i["prio"] < 0 or not counting) and (i["gate"] is None or _safe(i["gate"], i["secs"]))]
             if not ready:
                 return None
             pick = min(ready, key=lambda i: (i["prio"], i["n"]))
             self.items.remove(pick)
+            self.speaking = True
             return pick
 
     def _run(self) -> None:
@@ -395,6 +436,7 @@ class Speaker:
                     if self.ducker:
                         self.ducker.release()
                 play_log(f"done {item['name']}")
+            self.speaking = False
 
 
 def _safe(gate, secs: float = 0.0) -> bool:
@@ -430,9 +472,13 @@ class BrakeCues:
         self.rng = random.Random(seed)
         self.plans: dict = {}                 # corner -> (where this pass's countdown starts, whether to say the gear)
         self.done: set = set()
+        self.skipped: set = set()             # corners not called on this pass: the engineer was talking when it was time
+        self.begun: dict = {}                 # corner -> the speaker's epoch when its call began
         self.passes: dict = {}                # corner -> how often it was counted down: once it is known, the countdowns get shorter
 
-    def due(self, dist: float, speed_kmh: float, track_len: float, corners) -> list[str]:
+    def due(self, dist: float, speed_kmh: float, track_len: float, corners, free: bool = True, epoch: int = 0) -> list[str]:
+        """`free`: the engineer is silent now. A call that cannot begin on time because he is talking is skipped for this pass, all
+        of it: never late, never from the middle. `epoch`: Speaker.epoch; a call the driver cut off is not taken up again."""
         out: list[str] = []
         v = speed_kmh / 3.6
         for c in corners:
@@ -443,6 +489,8 @@ class BrakeCues:
             if 0 <= since_apex < 120:                   # through the corner: ready to count it down next lap
                 self.done = {k for k in self.done if k[0] != c.n}
                 self.plans.pop(c.n, None)
+                self.begun.pop(c.n, None)
+                self.skipped.discard(c.n)
                 continue
             if ahead < 0:
                 continue
@@ -460,7 +508,21 @@ class BrakeCues:
                 start, gear_on = self.plans[c.n]
             for k in range(self.n, -1, -1):
                 key = (c.n, k)
-                if k > start or key in self.done or eta > k + self.lead or eta < k - 0.7:
+                if k > start or key in self.done or eta > k + self.lead or eta < k - 0.7 or c.n in self.skipped:
+                    continue
+                if c.n not in self.begun:
+                    if k >= 2 and eta < k - 0.3:             # late for this number: begin at the next one, so none is left out
+                        continue
+                    if not free or out:
+                        self.skipped.add(c.n)
+                        continue
+                    if k == 1 and start > 1:                 # came in too late for a countdown: just "brake"
+                        self.done.add(key)
+                        continue
+                    self.begun[c.n] = epoch
+                    start = min(start, k)                    # a countdown always begins with "brake in ..."
+                elif self.begun[c.n] != epoch:
+                    self.skipped.add(c.n)
                     continue
                 self.done.add(key)
                 if k == 0:

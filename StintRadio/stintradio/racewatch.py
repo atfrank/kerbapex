@@ -62,6 +62,8 @@ class RaceWatch:
     _use: list = field(default_factory=list)       # litres per clean lap
     _times: list = field(default_factory=list)     # seconds per clean lap
     _fuel_said: float = -1e9
+    _fuel_tight: bool = False                      # told to save fuel and not yet told it worked
+    _fuel_hand: Optional[int] = None               # laps in hand when "fuel's good" was last said
     plan: object = None                            # the latest stint Plan (plan.Plan)
     _lap_calls: int = 0
     _fired: set = field(default_factory=set)
@@ -225,10 +227,17 @@ class RaceWatch:
         elif margin < 0.6:
             if self._lap_calls - self._fuel_said >= 3 or self._fuel_said < 0:
                 self._fuel_said = self._lap_calls
+                if self._fuel_tight:
+                    return Msg(f"Fuel's still marginal. Keep saving, about {say_litres(use * 0.05)} a lap.", priority=1, expires=30, kind="fuel")
+                self._fuel_tight = True
                 return Msg(f"Fuel is tight to the flag. Lift and coast a little, about {say_litres(use * 0.05)} a lap.",
                            priority=1, expires=30, kind="fuel")
-        elif self._lap_calls - self._fuel_said >= (2 if self.talk == "chatty" else 6):
-            self._fuel_said = self._lap_calls
+        elif self._fuel_tight and margin >= 0.8:                 # it was tight and is not any more: once, then no more of it
+            self._fuel_tight, self._fuel_said, self._fuel_hand = False, self._lap_calls, int(margin)
+            return Msg("That's the fuel saved, you'll make the flag. You can push again.", priority=1, expires=30, kind="fuel")
+        elif (self._lap_calls - self._fuel_said >= (2 if self.talk == "chatty" else 6)
+              and (self.talk == "chatty" or int(margin) != self._fuel_hand)):      # the same news is not said again
+            self._fuel_said, self._fuel_hand = self._lap_calls, int(margin)
             return Msg(f"Fuel's good to the flag, about {words(int(margin))} {'lap' if int(margin) == 1 else 'laps'} in hand.", priority=2, expires=25,
                        kind="fuel")
         return None
