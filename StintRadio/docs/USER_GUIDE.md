@@ -156,8 +156,10 @@ OBS Studio on this PC, a graphics card from AMD (it uses the card's own video en
    menu, starts when you are in the car, and stops when you go back to the main menu, so what you say after the flag is still in it.
    **Stop** ends only the recording of this race; set *By itself* to *Off* to end the waiting. It carries on when you close the panel.
 
-The file is an MP4 with four sound tracks: 1 everything, 2 the game, 3 your microphone, 4 the engineer. A video player and YouTube use the
-first. When the engineer speaks he turns the game down, and the recording has that too. While StintRadio is off, track 1 is all of the PC's sound instead, with the
+The file is an MP4 with four sound tracks: 1 everything, 2 the game, 3 your microphone, 4 the engineer. Only the first
+can be seen by video players and YouTube, because Windows' Media Player would play the last one (the engineer without the car). To use the separate tracks in an editor, run
+`python -m stintradio record tracks show FILE`; `hide` puts it back. Your voice comes from the microphone you use for push-to-talk unless you
+type another one in the box, and is made louder (`recording.mic_boost_db`, 12 dB). When the engineer speaks he turns the game down, and the recording has that too. While StintRadio is off, track 1 is all of the PC's sound instead, with the
 effects Windows adds for your headphones (*Loudness Equalization* makes it much louder); tracks 2 to 4 never have those. The picture is only the game: notifications and
 other windows cannot get into it.
 

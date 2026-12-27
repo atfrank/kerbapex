@@ -5,6 +5,7 @@
     python -m stintradio record watch           wait for a race and record it, one after the other (recording.auto)
     python -m stintradio record stop            stop the recording (and the waiting)
     python -m stintradio record status
+    python -m stintradio record tracks show|hide FILE       let an editor see the separate sound tracks, or only the full mix again
 
 It is a program of its own: whatever goes wrong here, the game, the engineer and the control panel carry on. The panel reads what it
 does from livecapture/status.json and stops it by writing livecapture/stop. The picture is taken from the game itself (OBS "game capture"), so
@@ -24,7 +25,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from . import livecapture_setup as RS
-from . import voicewindow
+from . import mp4tracks, voicewindow
 from .config import RecordingSettings, Settings
 from .overlay_window import GAMES, clean_geom, rect_for
 
@@ -274,6 +275,12 @@ class Obs:
         else:
             self.c.create_input(RS.SCENE, name, kind, settings, True)
 
+    def filter(self, source: str, name: str, kind: str, settings: dict) -> None:
+        if name in [f["filterName"] for f in self.c.get_source_filter_list(source).filters]:
+            self.c.set_source_filter_settings(source, name, settings, True)
+        else:
+            self.c.create_source_filter(source, name, kind, settings)
+
     def place(self, name: str, transform: dict) -> None:
         item = self.c.get_scene_item_id(RS.SCENE, name).scene_item_id
         self.c.set_scene_item_transform(RS.SCENE, item, transform)
@@ -325,6 +332,11 @@ class Obs:
                 if mic is None:
                     notes.append(f"no microphone with \"{cfg.mic_device}\" in its name; the default one is used")
                 self.put("Microphone", "wasapi_input_capture", {"device_id": mic["itemValue"] if mic else "default"})
+            try:
+                self.filter("Microphone", "Louder", "gain_filter", {"db": float(cfg.mic_boost_db)})
+                self.filter("Microphone", "Peaks", "limiter_filter", {"threshold": -3.0, "release_time": 60})
+            except Exception:                                                # noqa: BLE001  (a quiet voice is better than no recording)
+                notes.append("your microphone could not be made louder")
         for name, on in plan.items():
             if name != "Microphone" or cfg.mic:
                 self.c.set_input_audio_tracks(name, on)
@@ -357,7 +369,11 @@ class Obs:
         raise Problem("OBS did not start writing the recording.")
 
     def stop(self) -> str:
-        return self.c.stop_record().output_path
+        path = self.c.stop_record().output_path
+        end = time.monotonic() + 30
+        while time.monotonic() < end and self.c.get_record_status().output_active:       # it still writes the table of contents
+            time.sleep(0.25)
+        return path
 
     def progress(self) -> dict:
         r, s = self.c.get_record_status(), self.c.get_stats()
@@ -574,6 +590,11 @@ class Recorder:
             path = self.obs.stop() if p["active"] else ""
         except Exception:                                        # noqa: BLE001
             path = ""
+        if path:
+            try:
+                mp4tracks.show(path, every=False)
+            except (OSError, ValueError):
+                self.notes = [*self.notes, "the separate sound tracks could not be hidden: a video player may play the wrong one"]
         self.last = {"file": path, "why": why, "lost": share, "seconds": round(p["seconds"])}
         return why
 
@@ -673,6 +694,12 @@ class Recorder:
 
 # ---- setting it up -----------------------------------------------------------------------------------------------------
 
+def for_recording(s: Settings) -> RecordingSettings:
+    """The recording's settings; with no microphone named, the one you talk to the engineer with (Windows' default can change by itself)."""
+    r = s.recording
+    return r.model_copy(update={"mic_device": s.live.ptt_mic}) if s.live.ptt_mic and not r.mic_device else r
+
+
 def setup(cfg: RecordingSettings, log: Callable[[str], None] = print, game: Optional[Game] = None) -> None:
     """Copy the installed OBS, start the copy once and see that it answers, has the encoder and listens to nothing."""
     if (game or Game()).look()["driving"]:
@@ -751,7 +778,7 @@ def main(argv: list) -> int:
     if what == "stop":
         request_stop()
         return 0
-    if what in ("move", "draft", "upload", "youtube", "connect"):
+    if what in ("move", "draft", "upload", "youtube", "connect", "tracks"):
         from .recordings import main as afterwards
         return afterwards(argv, s.recording, out)
     if what not in ("setup", "start", "watch"):
@@ -770,5 +797,5 @@ def main(argv: list) -> int:
             return 1
         return 0
     now_file().unlink(missing_ok=True)
-    rec = Recorder(s.recording, s.port, load=lambda: Settings.load().recording, finished=move_soon)
+    rec = Recorder(for_recording(s), s.port, load=lambda: for_recording(Settings.load()), finished=move_soon)
     return rec.once() if what == "start" else rec.watch()

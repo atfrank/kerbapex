@@ -17,6 +17,7 @@ class Client:
 
     def __init__(self, devices=()):
         self.inputs, self.tracks, self.places, self.video, self.devs = {}, {}, {}, None, list(devices)
+        self.filters = {}
 
     def get_input_list(self):
         return NS(inputs=[{"inputName": n} for n in self.inputs])
@@ -41,6 +42,16 @@ class Client:
 
     def set_input_audio_tracks(self, name, on):
         self.tracks[name] = {int(k) for k, v in on.items() if v}
+
+    def get_source_filter_list(self, name):
+        return NS(filters=[{"filterName": f} for s, f in self.filters if s == name])
+
+    def create_source_filter(self, source, name, kind, settings):
+        assert (source, name) not in self.filters
+        self.filters[source, name] = {"kind": kind, **settings}
+
+    def set_source_filter_settings(self, source, name, settings, overlay):
+        self.filters[source, name].update(settings)
 
     def get_input_properties_list_property_items(self, name, prop):
         return NS(property_items=self.devs)
@@ -148,6 +159,29 @@ def test_every_sound_has_its_own_track_and_all_are_on_the_first():
 def test_without_the_engineers_window_the_first_track_is_all_the_pcs_sound():
     c, notes = build(RecordingSettings(), engineer=False)
     assert c.tracks == {"Game sound": {2}, "PC sound": {1}} and "Engineer" not in c.inputs and notes
+
+
+def test_your_voice_is_made_louder_and_its_peaks_are_held():
+    c, notes = build(RecordingSettings(mic=True))
+    assert c.filters["Microphone", "Louder"] == {"kind": "gain_filter", "db": 12.0}
+    assert list(c.filters) == [("Microphone", "Louder"), ("Microphone", "Peaks")] and not notes
+    build(RecordingSettings(mic=True, mic_boost_db=6), client=c)
+    assert c.filters["Microphone", "Louder"]["db"] == 6.0 and len(c.filters) == 2
+    assert not build(RecordingSettings())[0].filters
+
+
+def test_a_voice_that_cannot_be_made_louder_does_not_cost_the_recording(monkeypatch):
+    monkeypatch.delattr(Client, "create_source_filter")
+    c, notes = build(RecordingSettings(mic=True))
+    assert "Microphone" in c.tracks and notes == ["your microphone could not be made louder"]
+
+
+def test_the_microphone_is_the_one_you_talk_to_the_engineer_with():
+    s = Settings()
+    s.live.ptt_mic = "Microphone (Headset A)"
+    assert LC.for_recording(s).mic_device == "Microphone (Headset A)" and s.recording.mic_device == ""
+    s.recording.mic_device = "C920"
+    assert LC.for_recording(s).mic_device == "C920"
 
 
 def test_a_missing_camera_does_not_cost_the_recording():

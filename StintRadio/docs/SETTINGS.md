@@ -86,7 +86,8 @@ Generated from `stintradio/config.py` by `packaging/gen_settings_doc.py`. Settin
 | `bitrate_mbps` | `0` | picture quality in Mbit/s; 0 = chosen from the size of the game's window |
 | `overlay` | `True` | the KerbApex overlay in the picture, where it is on your screen |
 | `mic` | `False` | your microphone, on a track of its own |
-| `mic_device` | `""` | part of its name ("Headset"); blank = the Windows default |
+| `mic_device` | `""` | part of its name ("Headset"); blank = the one of push-to-talk (live.ptt_mic), or else the Windows default |
+| `mic_boost_db` | `12` | your voice this much louder in the recording, or the car drowns it; peaks are held back |
 | `camera` | `False` | your camera in a box |
 | `camera_device` | `""` | part of its name ("C920"); blank = the first one found |
 | `camera_corner` | `bottom-left` | where the box is |

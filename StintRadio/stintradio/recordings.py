@@ -24,6 +24,7 @@ from typing import Callable, Optional
 
 from . import livecapture as LC
 from . import livecapture_setup as RS
+from . import mp4tracks
 from .config import RecordingSettings
 
 NAME = re.compile(r"^(?P<game>.+)_(?P<at>\d{4}\.\d\d\.\d\d-\d\d\.\d\d)(?: \(\d+\))?\.mp4$")   # only what the recorder made
@@ -244,6 +245,10 @@ def upload(video: str, out: Callable[[str], None]) -> int:
     from driverdirector import youtube
     from driverdirector.config import Settings as DirectorSettings
     s, d, shown = DirectorSettings.load(), draft(video), [0.0]
+    try:
+        mp4tracks.show(video, every=False)                             # so that YouTube cannot take the wrong sound
+    except (OSError, ValueError):
+        out("The separate sound tracks could not be hidden; check the sound on YouTube.")
 
     def progress(done: int, total: int) -> None:
         if time.time() - shown[0] > 10:
@@ -299,6 +304,17 @@ def main(argv: list, cfg: RecordingSettings, out: Callable[[str], None]) -> int:
         return 0
     if argv[0] == "connect":
         return connect(argv[1] if len(argv) > 1 else "", out)
+    if argv[0] == "tracks":
+        if len(argv) < 3 or argv[1] not in ("show", "hide"):
+            out("record tracks show|hide FILE")
+            return 2
+        try:
+            mp4tracks.show(argv[2], every=argv[1] == "show")
+            out(f"Sound tracks a player can see: {mp4tracks.visible(argv[2])}")
+        except (OSError, ValueError) as e:
+            out(f"The file could not be changed: {e}")
+            return 1
+        return 0
     if len(argv) < 2:
         out("Which file?")
         return 2
