@@ -44,11 +44,19 @@ def read_move(now: Optional[float] = None) -> str:
         return ""
 
 
-def say(message: str, busy: bool = True) -> None:
+def last_file() -> str:
+    """The last recording that was moved, where it is now."""
+    try:
+        return str(json.loads(move_file().read_text(encoding="utf-8")).get("to") or "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+
+
+def say(message: str, busy: bool = True, to: str = "") -> None:
     try:
         RS.home().mkdir(parents=True, exist_ok=True)
         tmp = move_file().with_suffix(".tmp")
-        tmp.write_text(json.dumps({"message": message, "busy": busy, "at": time.time()}), encoding="utf-8")
+        tmp.write_text(json.dumps({"message": message, "busy": busy, "at": time.time(), "to": to or last_file()}), encoding="utf-8")
         tmp.replace(move_file())
     except OSError:
         pass
@@ -70,8 +78,14 @@ def sources(cfg: RecordingSettings) -> list:
     return [d for d in dict.fromkeys((LC.folder(cfg), LC.folder(RecordingSettings()))) if os.path.normcase(os.path.abspath(d)) != to]
 
 
+def last_moved() -> str:
+    """The folder of the last recording that was moved."""
+    return str(Path(last_file()).parent) if last_file() else ""
+
+
 def newest(cfg: RecordingSettings) -> Optional[Path]:
-    found = [f for d in (*sources(cfg), cfg.move_to) if d for f in recordings(d)]
+    """The last recording, wherever it is by now: also where the mover put it, when that folder is not set any more."""
+    found = [f for d in dict.fromkeys((*sources(cfg), cfg.move_to, last_moved())) if d for f in recordings(d)]
     return max(found, key=lambda f: f.stat().st_mtime, default=None)
 
 
@@ -170,7 +184,7 @@ def move_all(cfg: RecordingSettings, busy: Callable[[], bool], sleep: Callable[[
             wait()
             to = mover(todo[0], cfg.move_to, wait)
             tries = 0
-            say(f"Moved to {to}.", busy=False)
+            say(f"Moved to {to}.", busy=False, to=str(to))
         except InUse:
             skip.add(todo[0])
             say(f"{todo[0].name} is in use: it was copied to {cfg.move_to}, and the original goes after the next recording.", busy=False)

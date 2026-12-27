@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Studio: **Show recordings** and *Upload to YouTube…* open at the newest recording, also after it was moved to another drive.
+  The windows for choosing a folder say that they show no videos.
 - **Live recordings move to another drive by themselves** (`recordings.py`, setting `recording.move_to`, Studio: "When finished, move to"). It
   waits while you drive or record, and removes the original only after the copy was read back and is the same. When the other drive drops
   out or is full, the recording stays where it is.
