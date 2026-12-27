@@ -299,7 +299,7 @@ def create_app(s: Settings) -> FastAPI:
             new = Settings.model_validate(body)
         except ValueError as e:
             raise HTTPException(400, str(e))
-        s.live, s.voice = new.live, new.voice
+        s.live, s.voice, s.recording = new.live, new.voice, new.recording
         s.save()
         return s.model_dump()
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Record while you drive** (Studio tab, `livecapture.py`): the game, the overlay, your camera in a box you can place, and the sound on four
+  tracks (everything, game, microphone, engineer), with a hidden OBS of KerbApex's own. Start and stop by hand, or by itself with every race;
+  it stops when you are back in the main menu. Your own OBS is copied, never changed. The graphics card's encoder does the work, OBS runs
+  below normal priority and is not started in the middle of a race. It checks for room first, stops before the drive is full, and warns when
+  frames are lost. Microphone and camera are off until you tick them. Settings: `recording` (docs/SETTINGS.md); command line:
+  `python -m stintradio record setup|start|watch|stop|status`.
+
 ## 1.0.0-rc.3 (2026-12-27)
 
 - **A sensible race start** (`racestart.py`): on the grid he only says how long the race is, where you start, and good luck; no corners, lap times or

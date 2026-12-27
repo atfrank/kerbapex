@@ -1,0 +1,204 @@
+"""The "Record while you drive" part of the Studio tab. The recording itself runs in a program of its own (livecapture.py); this only
+changes the settings, starts and stops it, and shows what it says it is doing."""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import threading
+import tkinter as tk
+from pathlib import Path
+from tkinter import filedialog, ttk
+from typing import Optional
+
+from . import livecapture as LC
+from . import livecapture_setup as RS
+from .config import RecordingSettings, Settings
+from .overlay_window import CORNERS
+
+CARD, TEXT, DIM = "#131824", "#f3f6fa", "#8794a6"
+GOOD, BAD, WARN = "#34e089", "#ff5d6c", "#ffc83d"
+NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+AUTO = {"off": "Off", "race": "Every race", "session": "Every session"}
+
+
+# ---- pure helpers (tested) -------------------------------------------------------------------------------------------
+
+def clock(seconds: float) -> str:
+    s = int(seconds or 0)
+    return f"{s // 3600}:{s // 60 % 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+
+def status_line(st: dict, ready: bool) -> tuple:
+    """What the recorder is doing, as (text, colour)."""
+    state = st.get("state", "off")
+    notes = "  ".join(f"Note: {n}." if not n.endswith(".") else f"Note: {n}" for n in st.get("notes") or [])
+    done = f"  Last: {os.path.basename(st['file'])} ({clock(st.get('seconds', 0))}, {st.get('why', '')})." if st.get("file") else ""
+    if state == "recording":
+        lost = st.get("lost") or {}
+        text = (f"● Recording  {clock(st.get('seconds', 0))}   {st.get('bytes', 0) / LC.GB:.1f} GB   {st.get('free_gb', 0):.0f} GB free   "
+                f"{lost.get('lost', 0)} of {lost.get('frames', 0)} frames lost")
+        return "   ".join(x for x in (text, st.get("message"), notes) if x), WARN if lost.get("warn") else BAD
+    if state in ("preparing", "stopping"):
+        return st.get("message") or state, WARN
+    if state == "waiting":
+        return "   ".join(x for x in (st.get("message", "") + done, notes) if x), GOOD
+    if state == "error":
+        return st.get("message") or "Recording failed.", BAD
+    if not ready:
+        return "Press Set up recording once (not during a race). It copies the OBS on this PC for KerbApex; your own OBS is not touched.", DIM
+    return "   ".join(x for x in (st.get("message", ""), done.strip(), notes) if x) or "Ready. Nothing is being recorded.", DIM
+
+
+def changed(settings: dict, new: dict) -> dict:
+    """All settings with these recording ones laid in; ValueError when one of them cannot be."""
+    rec = RecordingSettings.model_validate({**(settings.get("recording") or {}), **new})
+    return {**settings, "recording": rec.model_dump()}
+
+
+# ---- the controls ----------------------------------------------------------------------------------------------------
+
+class RecordBox(ttk.Frame):
+    def __init__(self, parent, panel) -> None:
+        super().__init__(parent, style="Card.TFrame")
+        self.panel = panel
+        cfg = Settings.load().recording
+        self.status: dict = {}
+        self.setting_up = False
+        head = ttk.Frame(self, style="Card.TFrame")
+        head.pack(fill="x")
+        tk.Label(head, text="Record while you drive", bg=CARD, fg=TEXT, font=("Segoe UI", 12, "bold")).pack(side="left")
+        self.b_stop = ttk.Button(head, text="Stop", command=LC.request_stop, style="Stop.TButton", state="disabled")
+        self.b_stop.pack(side="right")
+        self.b_start = ttk.Button(head, text="Start recording", command=self.start, style="Go.TButton")
+        self.b_start.pack(side="right", padx=8)
+        self.b_setup = ttk.Button(head, text="Set up recording", command=self.setup)
+        self.b_setup.pack(side="right")
+        row = ttk.Frame(self, style="Card.TFrame")
+        row.pack(fill="x", pady=(8, 0))
+        self.v = {"auto": tk.StringVar(value=AUTO[cfg.auto] if cfg.auto in AUTO else AUTO["off"]), "overlay": tk.BooleanVar(value=cfg.overlay),
+                  "mic": tk.BooleanVar(value=cfg.mic), "mic_device": tk.StringVar(value=cfg.mic_device),
+                  "camera": tk.BooleanVar(value=cfg.camera), "camera_device": tk.StringVar(value=cfg.camera_device),
+                  "camera_corner": tk.StringVar(value=cfg.camera_corner), "camera_size": tk.StringVar(value=str(round(cfg.camera_size * 100))),
+                  "camera_dx": tk.StringVar(value=str(cfg.camera_dx)), "camera_dy": tk.StringVar(value=str(cfg.camera_dy))}
+
+        def label(where, text: str) -> None:
+            ttk.Label(where, text=text, style="Dim.TLabel").pack(side="left", padx=(0, 6))
+
+        def field(where, key: str, width: int, choices=None) -> None:
+            w = (ttk.Combobox(where, textvariable=self.v[key], values=choices, state="readonly", width=width) if choices else
+                 ttk.Entry(where, textvariable=self.v[key], width=width))
+            w.pack(side="left", padx=(0, 14))
+            for event in ("<<ComboboxSelected>>",) if choices else ("<Return>", "<FocusOut>"):
+                w.bind(event, lambda e: self.save())
+        label(row, "By itself")
+        field(row, "auto", 13, list(AUTO.values()))
+        ttk.Checkbutton(row, text="Overlay", variable=self.v["overlay"], command=self.save).pack(side="left", padx=(0, 14))
+        ttk.Checkbutton(row, text="Microphone", variable=self.v["mic"], command=self.save).pack(side="left", padx=(0, 6))
+        field(row, "mic_device", 14)
+        ttk.Button(row, text="Folder…", command=self.choose_folder).pack(side="right")
+        ttk.Button(row, text="Show recordings", command=self.show_folder).pack(side="right", padx=8)
+        cam = ttk.Frame(self, style="Card.TFrame")
+        cam.pack(fill="x", pady=(6, 0))
+        ttk.Checkbutton(cam, text="Camera", variable=self.v["camera"], command=self.save).pack(side="left", padx=(0, 6))
+        field(cam, "camera_device", 14)
+        field(cam, "camera_corner", 12, list(CORNERS))
+        label(cam, "width %")
+        field(cam, "camera_size", 5)
+        label(cam, "from the side")
+        field(cam, "camera_dx", 5)
+        label(cam, "top/bottom")
+        field(cam, "camera_dy", 5)
+        ttk.Label(self, text="Beside Microphone and Camera: a part of the device's name, or blank for the usual one.", style="Dim.TLabel").pack(anchor="w", pady=(4, 0))
+        self.line = tk.Label(self, bg=CARD, fg=DIM, anchor="w", justify="left", wraplength=1000, font=("Segoe UI", 9))
+        self.line.pack(fill="x", pady=(6, 0))
+        self.said: Optional[str] = None                # a message of the panel itself, until the recorder says something new
+        if not RS.installed_obs():
+            self.b_setup.state(["disabled"])
+            self.said = "Recording needs OBS Studio on this PC (obsproject.com)."
+        elif cfg.auto != "off" and RS.is_ready() and LC.read_status()["state"] in ("off", "error"):
+            LC.spawn("watch")
+        self.after(300, self.refresh)
+
+    def busy(self) -> bool:
+        return LC.read_status()["state"] not in ("off", "error")
+
+    def config_now(self) -> RecordingSettings:
+        return Settings.load().recording
+
+    # -- settings
+    def form(self) -> dict:
+        g = {k: v.get() for k, v in self.v.items()}
+        return {**g, "auto": next(k for k, t in AUTO.items() if t == g["auto"]), "camera_size": float(g["camera_size"]) / 100,
+                "camera_dx": int(g["camera_dx"]), "camera_dy": int(g["camera_dy"])}
+
+    def save(self, **more) -> bool:
+        try:
+            now = {"recording": self.config_now().model_dump(), **self.panel.current_settings()}
+            new = changed(now, {**self.form(), **more})
+        except (ValueError, StopIteration):
+            self.said = "One of the camera numbers is not valid: width 5 to 60 %, distances 0 or more."
+            return False
+        self.said = None
+        kept = self.panel.api.safe("PUT", "/api/settings", new)
+        if (kept or {}).get("recording") != new["recording"]:               # StintRadio is not running (or is an older one): write the file
+            Settings.model_validate(new).save()
+        if new["recording"]["auto"] != "off" and RS.is_ready() and not self.busy():
+            LC.spawn("watch")
+        return True
+
+    def choose_folder(self) -> None:
+        d = filedialog.askdirectory(parent=self.winfo_toplevel(), initialdir=LC.folder(self.config_now()), title="Where recordings go")
+        if not d:
+            return
+        if self.save(folder=str(Path(d))) and any(p.lower().startswith(("dropbox", "onedrive")) for p in Path(d).parts):
+            self.said = "That folder is synced: every recording would be uploaded while you race. Another folder is better."
+
+    def show_folder(self) -> None:
+        d = Path(LC.folder(self.config_now()))
+        if d.is_dir() and sys.platform == "win32":
+            os.startfile(str(d))
+        else:
+            self.said = "There are no recordings yet."
+
+    # -- start, stop, set up
+    def start(self) -> None:
+        if not self.save():
+            return
+        self.said = "Starting…"
+        LC.request_start()
+
+    def setup(self) -> None:
+        self.setting_up, self.said = True, "Setting up recording…"
+
+        def go() -> None:
+            try:
+                p = subprocess.Popen(LC.command("setup"), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
+                                     cwd=str(Path(__file__).resolve().parent.parent), creationflags=NO_WINDOW)
+                for line in p.stdout:
+                    if line.strip():
+                        self.said = line.strip()
+                p.wait()
+            except OSError as e:
+                self.said = f"Setting up failed: {e}"
+            self.setting_up = False
+        threading.Thread(target=go, daemon=True).start()
+
+    def refresh(self) -> None:
+        st, ready = LC.read_status(), RS.is_ready()
+        if st.get("at") != self.status.get("at") and not self.setting_up and self.status:
+            self.said = None
+        self.status = st
+        text, colour = status_line(st, ready)
+        self.line.config(text=self.said or text, fg=WARN if self.said else colour)
+        state = st["state"]
+        self.b_start.state(["!disabled"] if ready and not self.setting_up and state in ("off", "error", "waiting") else ["disabled"])
+        self.b_stop.state(["!disabled"] if state == "recording" else ["disabled"])
+        self.b_setup.state(["!disabled"] if not self.setting_up and state in ("off", "error") and self.has_obs() else ["disabled"])
+        self.b_setup.config(text="Set up again" if ready else "Set up recording")
+        self.after(1000, self.refresh)
+
+    def has_obs(self) -> bool:
+        if not hasattr(self, "_obs"):
+            self._obs = RS.installed_obs() is not None
+        return self._obs

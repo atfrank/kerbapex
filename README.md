@@ -17,6 +17,7 @@ It speaks in your own cloned voice (ElevenLabs) or an offline Windows voice. Not
 | **Briefing and pits** | A short briefing before each session, built from your earlier runs here (the lap to beat and the corners to work on), said as advice for laps you have yet to drive. It knows when you are in the pit lane and when a new race starts. |
 | **See-through overlay** | A real transparent window over RaceRoom (windowed or borderless): live track map with the cars around you, your delta, sector up/down chips, the **next turn** (number, distance, what it is like, gear) and the **three corners to work on**. Any shape, any size, any corner, saved. |
 | **Dashboards** | A full dashboard for a second screen, and a read-only race page for a laptop or phone on your network. They keep the last data on screen when the race ends. |
+| **Recording** | Record your race while you drive: game, overlay, camera and separate sound tracks, through a hidden OBS that uses the graphics card's encoder. From the **Studio** tab (needs OBS and an AMD graphics card). |
 | **Studio** | Turn a RaceRoom replay into a finished video: the replay is played in the game, cameras are cut automatically (cockpit main picture, other views in a box), recorded through OBS and given a title card and fades. Optional private YouTube draft. From the **Studio** tab; runs from the source download (needs OBS and ffmpeg). |
 | **Control panel** | One window to start and stop everything, change settings, shape the overlay, read logs, run the checks. |
 

@@ -367,7 +367,7 @@ class Panel(tk.Tk):
             return
         if self.api.safe("PUT", "/api/settings", merged) is None:        # StintRadio is not running: write the file
             new = Settings.model_validate(merged)
-            self.settings.live, self.settings.voice = new.live, new.voice
+            self.settings.live, self.settings.voice, self.settings.recording = new.live, new.voice, new.recording
             self.settings.save()
         self.say("Settings saved." + (" Restarting the coach…" if restart else " They apply when the coach starts."))
         if restart:
