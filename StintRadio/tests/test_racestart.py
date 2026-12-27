@@ -82,3 +82,9 @@ def test_the_race_briefing_is_short_and_says_the_grid_place():
         m = BR.briefing("race", 90.0, None, ptrs, 9, {"laps": 0, "minutes": 15}, book=Wording(seed), place=18)
         assert "ifteen minutes" in m.text and "P18" in m.text and "turn one," not in m.text and "ninety" not in m.text
         assert len(m.text.split()) <= 30 and m.expires <= 10
+
+
+def test_nothing_in_the_service_hides_one_of_its_own_commands():
+    from stintradio.service import LiveService
+    svc = LiveService("")
+    assert [n for n in vars(svc) if callable(getattr(LiveService, n, None))] == [] and callable(svc.start)

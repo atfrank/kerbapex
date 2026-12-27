@@ -87,7 +87,7 @@ class LiveService:
         from .boardlook import BoardLook
         self.board_look = BoardLook()              # "look for the braking boards": pictures of the game at each braking point
         from .racestart import RaceStart
-        self.start = RaceStart()                   # the grid and the first lap: other things are worth saying
+        self.race_start = RaceStart()              # the grid and the first lap: other things are worth saying
         self._briefed: set = set()                 # corners gone through in a briefing: (track, car, corner, habit)
         self._turn_at: dict = {}                   # corner number -> session time its turn call was last made
         self._said_turn: set = set()               # (lap the corner is on, corner number) already named
@@ -807,12 +807,12 @@ class LiveService:
                     if g and self.sample is not None and self.sample.track_len:
                         near = self._neighbours()
                         frac = self.sample.dist / self.sample.track_len
-                        for m in self.engineer.race(t0, g[0], g[1], g[2], frac, near[0], near[1]) if not self.start.state else ():
+                        for m in self.engineer.race(t0, g[0], g[1], g[2], frac, near[0], near[1]) if not self.race_start.state else ():
                             self._radio(m)
                     if self.watch is not None:
                         snap = self.snap = self.reader.race_snapshot()
                         if snap and self.sample is not None:
-                            snap["start"], snap["speed"] = self.start.state, self.sample.speed
+                            snap["start"], snap["speed"] = self.race_start.state, self.sample.speed
                         try:
                             self._setup_lab_step(snap, t0)
                         except Exception:                 # the setup lab must never stop the race calls
@@ -821,7 +821,7 @@ class LiveService:
                             self.weather.update(snap)
                         except Exception:                 # the weather log must never stop the race calls
                             pass
-                        if snap and not self.start.state and g and g[1] is not None and g[1] < 12 and self.sample is not None and self.sample.track_len:
+                        if snap and not self.race_start.state and g and g[1] is not None and g[1] < 12 and self.sample is not None and self.sample.track_len:
                             a = self._car_ahead(snap)
                             if a is not None and not a.get("in_pits"):
                                 me = snap["me"]
@@ -919,9 +919,9 @@ class LiveService:
             self._session_step(s)                    # a new session, or the pit lane: before this reading is used
             if not self.replaying:
                 place = self.gaps[0] if self.gaps else None
-                self.start.update(self._info, s.t, place)
-                if self.start.lap_one_done and place and self.engineer is not None:
-                    self._radio(self.engineer.lap_one(time.perf_counter(), place, self.start.grid_place))
+                self.race_start.update(self._info, s.t, place)
+                if self.race_start.lap_one_done and place and self.engineer is not None:
+                    self._radio(self.engineer.lap_one(time.perf_counter(), place, self.race_start.grid_place))
             prev_lap = self.builder.lap
             done = self.builder.add(s)
             if prev_lap is not None and s.lap != prev_lap:
@@ -980,7 +980,7 @@ class LiveService:
             self.rolling.append((s.t, s.brake, s.throttle, s.speed))
             while self.rolling and s.t - self.rolling[0][0] > self.ROLL_S:
                 self.rolling.popleft()
-            if self.coach and self.cues and self.speaker and self.coaching and not in_pit and self.start.state not in ("grid", "away"):
+            if self.coach and self.cues and self.speaker and self.coaching and not in_pit and self.race_start.state not in ("grid", "away"):
                 mode = getattr(self.cfg, "countdown", "all") if self.engineer is not None else "all"
                 free = self.speaker.free() and not self._talking()          # one person: he does not talk over himself, or over the driver
                 if not self._brake_calls():
@@ -1150,7 +1150,7 @@ class LiveService:
         if self.engineer is None or not getattr(self.cfg, "briefing", True) or s.t - p["t"] > 30.0:
             self._brief_pending = None                      # joined late, or no voice: no briefing for this session
             return
-        if p["kind"] == "race" and self.start.state in ("away", "lap one"):
+        if p["kind"] == "race" and self.race_start.state in ("away", "lap one"):
             self._brief_pending = None                      # the lights are out: too late for it
             return
         if s.lap > 1 or s.speed > 15 or s.t - p["t"] < 1.5:
@@ -1207,7 +1207,7 @@ class LiveService:
             self._briefed |= told
         return BR.briefing(kind, target, self.memory.last(track, car), ptrs, self.corner_history.laps(track, car), race,
                            book=self.wording if said else None, known=known,
-                           place=(self.start.grid_place or (self.gaps[0] if self.gaps else None)) if said else None)
+                           place=(self.race_start.grid_place or (self.gaps[0] if self.gaps else None)) if said else None)
 
     def preview_briefing(self, kind: Optional[str] = None, track: Optional[str] = None, car: Optional[str] = None, say: bool = False) -> dict:
         """What the engineer would say at the start of a session now, for the track and car being driven (or the last ones): to hear
