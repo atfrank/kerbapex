@@ -135,7 +135,8 @@ class RecordingSettings(BaseModel):
     bitrate_mbps: int = Field(0, ge=0, le=200)     # picture quality in Mbit/s; 0 = chosen from the size of the game's window
     overlay: bool = True               # the KerbApex overlay in the picture, where it is on your screen
     mic: bool = False                  # your microphone, on a track of its own
-    mic_device: str = ""               # part of its name ("Headset"); blank = the Windows default
+    mic_device: str = ""               # part of its name ("Headset"); blank = the one of push-to-talk (live.ptt_mic), or else the Windows default
+    mic_boost_db: int = Field(12, ge=0, le=30)     # your voice this much louder in the recording, or the car drowns it; peaks are held back
     camera: bool = False               # your camera in a box
     camera_device: str = ""            # part of its name ("C920"); blank = the first one found
     camera_corner: Literal["top-left", "top-right", "bottom-left", "bottom-right"] = "bottom-left"        # where the box is

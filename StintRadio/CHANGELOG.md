@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Recordings: you hear the car and yourself.** Windows' Media Player played the engineer's own track instead of the full mix, so the separate
+  tracks are now hidden from players and YouTube (`mp4tracks.py`; `record tracks show FILE` brings them back). Your voice comes from the
+  push-to-talk microphone instead of whatever Windows' default is, and is 12 dB louder (`recording.mic_boost_db`).
 - Studio: **Connect YouTube**. The button signs you in on Google's page in the browser and then shows the connected channel.
 - Studio: **Show recordings** and *Upload to YouTube…* open at the newest recording, also after it was moved to another drive.
   The windows for choosing a folder say that they show no videos.
