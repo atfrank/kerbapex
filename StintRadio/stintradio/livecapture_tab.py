@@ -52,6 +52,12 @@ def status_line(st: dict, ready: bool) -> tuple:
     return "   ".join(x for x in (st.get("message", ""), done.strip(), notes) if x) or "Ready. Nothing is being recorded.", DIM
 
 
+def youtube_button(state: Optional[dict]) -> str:
+    """What the button says: the connected channel, or what it does."""
+    name = (state or {}).get("channel") or ""
+    return f"YouTube: {name[:24]}" if name else "Connect YouTube"
+
+
 def changed(settings: dict, new: dict) -> dict:
     """All settings with these recording ones laid in; ValueError when one of them cannot be."""
     rec = RecordingSettings.model_validate({**(settings.get("recording") or {}), **new})
@@ -112,7 +118,12 @@ class RecordBox(ttk.Frame):
         field(cam, "camera_dx", 5)
         label(cam, "top/bottom")
         field(cam, "camera_dy", 5)
-        ttk.Label(self, text="Beside Microphone and Camera: a part of the device's name, or blank for the usual one.", style="Dim.TLabel").pack(anchor="w", pady=(4, 0))
+        hint = ttk.Frame(self, style="Card.TFrame")
+        hint.pack(fill="x", pady=(6, 0))
+        ttk.Label(hint, text="Beside Microphone and Camera: a part of the device's name, or blank for the usual one.", style="Dim.TLabel").pack(side="left")
+        self.youtube: Optional[dict] = None            # what is known of the connection; None = not asked yet
+        self.b_youtube = ttk.Button(hint, text=youtube_button(None), command=self.connect)
+        self.b_youtube.pack(side="right")
         after = ttk.Frame(self, style="Card.TFrame")
         after.pack(fill="x", pady=(6, 0))
         label(after, "When finished, move to")
@@ -129,6 +140,7 @@ class RecordBox(ttk.Frame):
         elif cfg.auto != "off" and RS.is_ready() and LC.read_status()["state"] in ("off", "error"):
             LC.spawn("watch")
         self.after(300, self.refresh)
+        self.after(1500, self.ask_youtube)
 
     def busy(self) -> bool:
         return LC.read_status()["state"] not in ("off", "error")
@@ -170,17 +182,77 @@ class RecordBox(ttk.Frame):
             self.v["move_to"].set(str(Path(d)))
             self.save()
 
+    # -- YouTube
+    def _tool(self, *args: str) -> Optional[dict]:
+        """Run one of the recorder's commands that answers with JSON."""
+        try:
+            r = subprocess.run(LC.command(*args), capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL,
+                               cwd=str(Path(__file__).resolve().parent.parent), creationflags=NO_WINDOW)
+            return json.loads(r.stdout)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+
+    def ask_youtube(self) -> None:
+        if not studio.available():
+            self.b_youtube.state(["disabled"])
+            return
+
+        def go() -> None:
+            st = self._tool("youtube")
+            self.master.later(lambda: self._youtube(st))
+        threading.Thread(target=go, daemon=True).start()
+
+    def _youtube(self, st: Optional[dict]) -> None:
+        self.youtube = st
+        self.b_youtube.config(text=youtube_button(st))
+
+    def connect(self) -> None:
+        """Sign in on Google's page in the browser. Which account it is and what it may do is decided there."""
+        tab, st = self.master, self.youtube
+        if (self.panel.api.safe("GET", "/api/state") or {}).get("status") == "driving":
+            self.said = "Connect YouTube when you have finished driving: it opens a browser window."
+            return
+        if tab.proc and tab.proc.poll() is None:
+            self.said = "Studio is busy; connect YouTube when it has finished."
+            return
+        if st is None:
+            self.said = "The YouTube connection is being looked up; try again in a moment."
+            self.ask_youtube()
+            return
+        if st["channel"] and not messagebox.askyesno("KerbApex Studio", f"Connected to the channel {st['channel']}.\n\nSign in again, with this or another account?",
+                                                     parent=self.winfo_toplevel()):
+            return
+        client = ""
+        if not st["client"]:
+            if not messagebox.askokcancel("KerbApex Studio", "YouTube needs a file from your own Google Cloud project, once: client_secret_….json. How to get it is in "
+                                          "DriverDirector's README under YouTube.\n\nPress OK to choose that file.", parent=self.winfo_toplevel()):
+                return
+            client = filedialog.askopenfilename(parent=self.winfo_toplevel(), title="The client_secret file from Google", initialdir=str(Path.home() / "Downloads"),
+                                                filetypes=[("Google client file", "*.json")])
+            if not client:
+                return
+        tab.log("Connecting YouTube…", clear=True)
+        tab.state.set("Sign in to Google in the browser window that opens.")
+
+        def done(code: int) -> None:
+            tab.state.set("YouTube is connected." if code == 0 else "YouTube was not connected; the lines above say why.")
+            self.ask_youtube()
+        tab._run(LC.command("connect", *([client] if client else [])), after=done)
+
     def upload(self) -> None:
         """Pick a recording, see its title and text, and send it as a private draft. It runs like the video maker's upload, in the tab's log."""
         tab = self.master
         if not studio.available():
-            self.said = "Uploading runs from the source download, with YouTube connected in DriverDirector."
+            self.said = "Uploading runs from the source download of KerbApex only."
             return
         if self.busy() and LC.read_status()["state"] == "recording":
             self.said = "Upload when the recording has finished: it would take your connection while you race."
             return
         if tab.proc and tab.proc.poll() is None:
             self.said = "Studio is busy; upload when it has finished."
+            return
+        if self.youtube is not None and not self.youtube["channel"]:
+            self.said = "YouTube is not connected: press Connect YouTube first."
             return
         last = recordings.newest(self.config_now())
         video = filedialog.askopenfilename(parent=self.winfo_toplevel(), title="Which recording?", filetypes=[("Recordings", "*.mp4"), ("All files", "*.*")],
@@ -191,12 +263,7 @@ class RecordBox(ttk.Frame):
         self.b_upload.state(["disabled"])
 
         def go() -> None:
-            try:
-                r = subprocess.run(LC.command("draft", video), capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL,
-                                   cwd=str(Path(__file__).resolve().parent.parent), creationflags=NO_WINDOW)
-                d = json.loads(r.stdout)
-            except (OSError, ValueError, subprocess.SubprocessError):
-                d = None
+            d = self._tool("draft", video)
             tab.later(lambda: self._upload(video, d))
         threading.Thread(target=go, daemon=True).start()
 

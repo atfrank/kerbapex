@@ -176,8 +176,9 @@ the original is removed only when the copy is proven the same. If that drive is 
 is tried again after the next one. Recording straight to a fast inner drive and moving afterwards is safer than recording to a USB drive.
 
 **YouTube:** *Upload to YouTube…* lets you pick a recording and shows the title and text it will get (from the replay of that race, so the
-replay must still be in RaceRoom's folder). It uploads as a private draft; you make it public yourself, on YouTube. YouTube must be connected in
-DriverDirector. This runs from the source download only.
+replay must still be in RaceRoom's folder). It uploads as a private draft; you make it public yourself, on YouTube. Press
+*Connect YouTube* first: you sign in on Google's own page, and the button then shows your channel. The first time it asks for a file from
+your own Google Cloud project (DriverDirector's README says how to get it). This runs from the source download only.
 
 A higher resolution than your screen's: AMD's Virtual Super Resolution lets the game run at one, and the recorder follows the game's
 window. It costs the game as much as a real screen of that size would.

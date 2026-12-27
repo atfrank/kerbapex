@@ -751,7 +751,7 @@ def main(argv: list) -> int:
     if what == "stop":
         request_stop()
         return 0
-    if what in ("move", "draft", "upload"):
+    if what in ("move", "draft", "upload", "youtube", "connect"):
         from .recordings import main as afterwards
         return afterwards(argv, s.recording, out)
     if what not in ("setup", "start", "watch"):

@@ -213,7 +213,7 @@ class StudioTab(ttk.Frame):
         if not (self.video and self.made_from):
             return
         if not messagebox.askyesno("KerbApex Studio", "Upload this video to your YouTube channel as a PRIVATE draft?\nYou make it public yourself, on YouTube.\n\n"
-                                   "YouTube must be connected in DriverDirector (its setup does that once).", parent=self.winfo_toplevel()):
+                                   "YouTube must be connected: the Connect YouTube button above does that.", parent=self.winfo_toplevel()):
             return
         self.log("Uploading as a private draft…", clear=True)
         self.state.set("Uploading; a race video is a few gigabytes.")
