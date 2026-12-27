@@ -79,6 +79,7 @@ Generated from `stintradio/config.py` by `packaging/gen_settings_doc.py`. Settin
 | Option | Default | Meaning |
 |---|---|---|
 | `folder` | `""` | where recordings go; blank = Videos\\KerbApex in your user folder. Not a synced folder (Dropbox, OneDrive) |
+| `move_to` | `""` | finished recordings are moved here, to another drive for example, when you are not driving; blank = they stay |
 | `auto` | `off` | start and stop by itself: off / race (races only) / session (practice and qualifying too) |
 | `fps` | `60` | frames a second; more than your screen shows only costs work |
 | `encoder` | `hevc` | the graphics card's own encoder: hevc / av1 / h264 |

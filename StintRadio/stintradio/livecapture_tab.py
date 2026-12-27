@@ -2,17 +2,19 @@
 changes the settings, starts and stops it, and shows what it says it is doing."""
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
 import threading
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 from typing import Optional
 
 from . import livecapture as LC
 from . import livecapture_setup as RS
+from . import recordings, studio
 from .config import RecordingSettings, Settings
 from .overlay_window import CORNERS
 
@@ -80,7 +82,8 @@ class RecordBox(ttk.Frame):
                   "mic": tk.BooleanVar(value=cfg.mic), "mic_device": tk.StringVar(value=cfg.mic_device),
                   "camera": tk.BooleanVar(value=cfg.camera), "camera_device": tk.StringVar(value=cfg.camera_device),
                   "camera_corner": tk.StringVar(value=cfg.camera_corner), "camera_size": tk.StringVar(value=str(round(cfg.camera_size * 100))),
-                  "camera_dx": tk.StringVar(value=str(cfg.camera_dx)), "camera_dy": tk.StringVar(value=str(cfg.camera_dy))}
+                  "camera_dx": tk.StringVar(value=str(cfg.camera_dx)), "camera_dy": tk.StringVar(value=str(cfg.camera_dy)),
+                  "move_to": tk.StringVar(value=cfg.move_to)}
 
         def label(where, text: str) -> None:
             ttk.Label(where, text=text, style="Dim.TLabel").pack(side="left", padx=(0, 6))
@@ -110,6 +113,13 @@ class RecordBox(ttk.Frame):
         label(cam, "top/bottom")
         field(cam, "camera_dy", 5)
         ttk.Label(self, text="Beside Microphone and Camera: a part of the device's name, or blank for the usual one.", style="Dim.TLabel").pack(anchor="w", pady=(4, 0))
+        after = ttk.Frame(self, style="Card.TFrame")
+        after.pack(fill="x", pady=(6, 0))
+        label(after, "When finished, move to")
+        field(after, "move_to", 40)
+        ttk.Button(after, text="Choose…", command=self.choose_move).pack(side="left")
+        self.b_upload = ttk.Button(after, text="Upload to YouTube…", command=self.upload)
+        self.b_upload.pack(side="right")
         self.line = tk.Label(self, bg=CARD, fg=DIM, anchor="w", justify="left", wraplength=1000, font=("Segoe UI", 9))
         self.line.pack(fill="x", pady=(6, 0))
         self.said: Optional[str] = None                # a message of the panel itself, until the recorder says something new
@@ -154,6 +164,57 @@ class RecordBox(ttk.Frame):
         if self.save(folder=str(Path(d))) and any(p.lower().startswith(("dropbox", "onedrive")) for p in Path(d).parts):
             self.said = "That folder is synced: every recording would be uploaded while you race. Another folder is better."
 
+    def choose_move(self) -> None:
+        d = filedialog.askdirectory(parent=self.winfo_toplevel(), initialdir=self.v["move_to"].get() or None, title="Where finished recordings are moved to")
+        if d:
+            self.v["move_to"].set(str(Path(d)))
+            self.save()
+
+    def upload(self) -> None:
+        """Pick a recording, see its title and text, and send it as a private draft. It runs like the video maker's upload, in the tab's log."""
+        tab = self.master
+        if not studio.available():
+            self.said = "Uploading runs from the source download, with YouTube connected in DriverDirector."
+            return
+        if self.busy() and LC.read_status()["state"] == "recording":
+            self.said = "Upload when the recording has finished: it would take your connection while you race."
+            return
+        if tab.proc and tab.proc.poll() is None:
+            self.said = "Studio is busy; upload when it has finished."
+            return
+        last = recordings.newest(self.config_now())
+        video = filedialog.askopenfilename(parent=self.winfo_toplevel(), title="Which recording?", filetypes=[("Recordings", "*.mp4")],
+                                           initialdir=str(last.parent) if last else LC.folder(self.config_now()), initialfile=last.name if last else "")
+        if not video:
+            return
+        self.said = "Reading the race's details…"
+        self.b_upload.state(["disabled"])
+
+        def go() -> None:
+            try:
+                r = subprocess.run(LC.command("draft", video), capture_output=True, text=True, timeout=90, stdin=subprocess.DEVNULL,
+                                   cwd=str(Path(__file__).resolve().parent.parent), creationflags=NO_WINDOW)
+                d = json.loads(r.stdout)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                d = None
+            tab.later(lambda: self._upload(video, d))
+        threading.Thread(target=go, daemon=True).start()
+
+    def _upload(self, video: str, d: Optional[dict]) -> None:
+        self.b_upload.state(["!disabled"])
+        self.said = None
+        if d is None:
+            self.said = "The recording's details could not be read, so nothing was uploaded."
+            return
+        gb = os.path.getsize(video) / LC.GB if os.path.exists(video) else 0
+        if not messagebox.askyesno("KerbApex Studio", f"Upload this recording to your YouTube channel as a PRIVATE draft?\nYou make it public yourself, on YouTube.\n\n"
+                                   f"{os.path.basename(video)}  ({gb:.1f} GB)\n\nTitle: {d['title']}\n\n{d['description'][:600]}", parent=self.winfo_toplevel()):
+            return
+        tab = self.master
+        tab.log("Uploading as a private draft…", clear=True)
+        tab._run(LC.command("upload", video),
+                 after=lambda code: tab.state.set("Uploaded (private): the link is in the lines above." if code == 0 else "The upload did not finish; see above."))
+
     def show_folder(self) -> None:
         d = Path(LC.folder(self.config_now()))
         if d.is_dir() and sys.platform == "win32":
@@ -190,6 +251,9 @@ class RecordBox(ttk.Frame):
             self.said = None
         self.status = st
         text, colour = status_line(st, ready)
+        moving = recordings.read_move()
+        if moving and st["state"] in ("off", "waiting"):
+            text = f"{text}   {moving}"
         self.line.config(text=self.said or text, fg=WARN if self.said else colour)
         state = st["state"]
         self.b_start.state(["!disabled"] if ready and not self.setting_up and state in ("off", "error", "waiting") else ["disabled"])

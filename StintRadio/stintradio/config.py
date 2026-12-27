@@ -128,6 +128,7 @@ class LiveSettings(BaseModel):
 class RecordingSettings(BaseModel):
     """Recording while you drive (the Studio tab): a hidden OBS of KerbApex's own records the game, the overlay, your camera and the sound."""
     folder: str = ""                   # where recordings go; blank = Videos\\KerbApex in your user folder. Not a synced folder (Dropbox, OneDrive)
+    move_to: str = ""                  # finished recordings are moved here, to another drive for example, when you are not driving; blank = they stay
     auto: str = "off"                  # start and stop by itself: off | race (races only) | session (practice and qualifying too)
     fps: int = Field(60, ge=24, le=120)            # frames a second; more than your screen shows only costs work
     encoder: Literal["hevc", "av1", "h264"] = "hevc"        # the graphics card's own encoder: hevc | av1 | h264
