@@ -81,6 +81,8 @@ together. He only knows what you tell him: the game does not show him the wing.
 
 ## 2b. Before a session, and in the pits
 
+- **Race start.** On the grid he keeps it short: the length of the race and your place. Yellows, blue flags and braking calls start thirty
+  seconds after green, gaps and the cars around you after the first lap. Safety car and penalties are always called.
 - **Briefing.** When a new session starts (practice, qualifying, a race, the next race of the weekend, or the same one restarted)
   and you are on the grid or in the pit lane, the engineer gives a short briefing, once: the lap to beat, and the one to three corners
   where your earlier runs here lost the most time, with the habit behind each ("at turn five you tend to brake about ten metres early,

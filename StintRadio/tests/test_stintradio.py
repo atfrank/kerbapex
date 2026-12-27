@@ -552,6 +552,7 @@ def _traffic_run(rw, *, gap0=200.0, closing=10.0, my_v=50.0, secs=6, t0=10.0, ca
         c.update(car or {})
         s = _snap(t=t0 + k, cars=[c], me=dict({"dist": d}, **(me or {})))
         s["me"]["cls"] = (me or {}).get("cls", "LMGT3")
+        s["me"]["place"] = (me or {}).get("place", 9)
         out += [m for m in rw.update(s) if m.kind == "traffic"]
     return out
 
@@ -1418,7 +1419,7 @@ def test_tips_flag_front_lockups_and_find_the_slow_corner(tmp_path):
 
 def test_engineer_uses_the_other_drivers_first_names():
     from stintradio.engineer import Engineer, first_name
-    assert first_name("Ian Atkinson") == "Ian" and first_name("IAN ATKINSON") == "Ian" and first_name("speedy#42") == "speedy"
+    assert first_name("Ian Atkinson") == "Ian" and first_name("IAN ATKINSON") == "Ian" and first_name("speedy#42") == "Speedy"
     e = Engineer(seed=1)
     out = e.race(0.0, 8, 1.8, 0.4, 0.3, "Ian Atkinson", "Martin Dwyer")
     assert any("Martin" in m.text for m in out if m.kind == "gap")

@@ -109,7 +109,7 @@ def test_the_calls_recorded_are_the_ones_that_are_said():
     for t in ("Local yellow ahead, careful.", "Safety car. Full course yellow, keep to the delta.", "Turn four.", "Up to P3.", "Go ahead, Alex.",
               "Five laps to go.", "Last lap. Bring it home."):
         assert all(w.vary(t) in said for _ in range(12)), t
-    assert "Alex, local yellow ahead, careful." in said and not [t for t in said if "{" in t or "\\" in t]
+    assert not [t for t in said if "{" in t or "\\" in t]
 
 
 def test_setup_check():

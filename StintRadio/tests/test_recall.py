@@ -51,10 +51,10 @@ def _lap(svc, spoken, lap):
     return list(spoken)
 
 
-def test_a_turn_is_named_every_third_lap_in_other_words(tmp_path, monkeypatch):
+def test_a_turn_is_named_less_and_less_in_other_words(tmp_path, monkeypatch):
     svc, spoken = _svc(tmp_path, monkeypatch)
-    laps = [_lap(svc, spoken, n) for n in range(1, 8)]
-    assert [len(x) for x in laps] == [2, 0, 0, 2, 0, 0, 2]
+    laps = [_lap(svc, spoken, n) for n in range(1, 11)]
+    assert [len(x) for x in laps] == [2, 0, 0, 2, 0, 0, 0, 0, 0, 2]        # after three laps, then six, then twelve
     said = laps[0] + laps[3]
     assert len(set(said)) == 4 and all("one" in t or "two" in t for t in said)
 

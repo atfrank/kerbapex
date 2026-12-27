@@ -25,6 +25,9 @@ TRAFFIC_GAP_S = 3.0            # a car of another class behind is called within 
 TRAFFIC_WINDOW = 4.0           # seconds of gap readings that must all show it gaining
 TRAFFIC_MIN_SPAN = 3.0         # at least this many seconds (and four readings) of them before a call
 TRAFFIC_MIN_CLOSING = 2.0      # m/s: slower than this is not closing, just following
+SLOW_KMH = 30.0                # slower than this the driver is standing or has spun
+TRAFFIC_QUIET_S = 25.0         # between two calls about faster cars: one stands for the group behind it
+FASTER_CLASS = 0.98            # a class whose best lap is this much of ours or less is a faster class
 TRAFFIC_ALONGSIDE = 10.0       # m: nearer than this they are beside us already
 TRAFFIC_JUMP = 150.0           # m/s of gap change between readings: a jump, not driving
 
@@ -68,6 +71,7 @@ class RaceWatch:
     _lap_calls: int = 0
     _fired: set = field(default_factory=set)
     _phase: Optional[int] = None
+    _start: str = ""
     _yellow: Optional[int] = None
     _sector: tuple = (0, 0, 0)
     _yellow_said: float = -1e9      # session time the last local-yellow call was made
@@ -86,12 +90,14 @@ class RaceWatch:
     traffic_gap: float = TRAFFIC_GAP_S             # a car of another class is called within this many seconds
     _gaps: dict = field(default_factory=dict)      # car id -> [(time, gap behind us in metres)] over TRAFFIC_WINDOW
     _traffic_said: dict = field(default_factory=dict)
+    _traffic_last: float = -1e9
     _my_d: Optional[tuple] = None                  # (time, our lap distance) at the last snapshot
     tyre_window: TyreWindow = field(default_factory=TyreWindow)   # "tyres up to temperature" after the out-lap
 
     def update(self, s: dict) -> list[Msg]:
         out: list[Msg] = []
         me, race = s["me"], s["session"] >= 10
+        self._start = s.get("start", "")           # racestart: "grid", "away", "lap one", or ""
         self._flags(s, me, out)
         self._weather(s, out)
         self._tyres(s, me, out)
@@ -99,7 +105,10 @@ class RaceWatch:
             out += self.tyre_window.update(s)
         except Exception:                          # the tyre window must never stop the race calls
             pass
-        self._traffic(s, me, out)
+        if self._start:                            # the whole field is nose to tail
+            self._gaps.clear()
+        else:
+            self._traffic(s, me, out)
         if race:
             self._place(s, me, out)
             self._progress(s, me, out)
@@ -154,6 +163,8 @@ class RaceWatch:
         if s["max_laps"] < UNLIMITED:
             togo = s["max_laps"] - me["laps"]
             key = ("laps", togo)
+            if me["laps"] < 1:                                 # the race is only starting: its length is no news
+                return
             if togo in LAP_FLAGS and key not in self._fired:
                 self._fired.add(key)
                 out.append(Msg(f"{LAP_FLAGS[togo].capitalize()} laps to go.", priority=2, expires=20, kind="progress"))
@@ -162,6 +173,9 @@ class RaceWatch:
                 out.append(Msg("Last lap. Bring it home.", priority=1, expires=20, kind="progress"))
         elif s["end_t"] > 0:
             left = (s["end_t"] - s["t"]) / 60
+            for mark in TIME_MARKS:                            # a fifteen-minute race does not begin with "fifteen minutes to go"
+                if mark * 60 > s["end_t"] - 120:
+                    self._fired.add(("time", mark))
             for mark in TIME_MARKS:
                 if left <= mark and ("time", mark) not in self._fired and left > mark - 2:
                     self._fired.add(("time", mark))
@@ -271,6 +285,12 @@ class RaceWatch:
             elif yellow == 2:
                 out.append(Msg("Pits are closed.", priority=1, expires=20, kind="flag"))
         lap, now = me["laps"], s["t"]
+        speed = s.get("speed")
+        starting = self._start in ("grid", "away")
+        if starting or (me.get("in_pits") and speed is not None and speed < SLOW_KMH):
+            sector = (0, 0, 0)                     # not now; one that is still out afterwards is a real one, and called then
+        elif speed is not None and speed < SLOW_KMH:
+            self._sector = sector                  # we are the slow car: it is for the others
         fresh = [i for i in range(3) if sector[i] and not self._sector[i] and self._yellow_news(i, lap, now)]
         if fresh and phase != 6 and now - self._yellow_said > 45:
             self._yellow_said = now
@@ -279,7 +299,7 @@ class RaceWatch:
         for i in range(3):
             if sector[i]:
                 self._yellow_seen[i] = (lap, now)
-        if me["flag"] == 6 and self._flag != 6:
+        if me["flag"] == 6 and self._flag != 6 and not starting:
             out.append(Msg("Blue flag, faster car behind. Let them by.", priority=0, expires=10, kind="flag"))
         pen = me["penalties"]
         if pen > self._pen:
@@ -402,13 +422,28 @@ class RaceWatch:
             place = c.get("place")
             if not isinstance(place, int) or isinstance(place, bool) or place < 1:
                 continue
-            if now - self._traffic_said.get(cid, -1e9) <= 60:
+            if now - self._traffic_said.get(cid, -1e9) <= 60 or 0 <= now - self._traffic_last < TRAFFIC_QUIET_S:
                 continue
+            if not self._really_faster(s["cars"], me, c, my_cls, cls):
+                continue
+            self._traffic_last = now
             self._traffic_said[cid] = now
             out.append(Msg(f"{c['cls'].strip()} car, P{place}, {_say_gap(gap_s)} behind and closing.", priority=0,
                            expires=8, kind="traffic"))
         for cid in [k for k in self._gaps if k not in seen]:
             del self._gaps[cid]
+
+    @staticmethod
+    def _really_faster(cars: list, me: dict, c: dict, my_cls: str, cls: str) -> bool:
+        """Another class can be just as quick (two seasons of one series in the same race): those are rivals, and the gaps cover them.
+        Traffic is a car that laps us, or whose class is clearly faster; when no lap times tell, one that is placed ahead of us."""
+        if c.get("laps", 0) > me["laps"] + 1:
+            return True
+        best = {k: min((t for t in (_lap_time(x.get("best")) for x in cars if _cls(x.get("cls")) == k) if t), default=None) for k in (my_cls, cls)}
+        if best[my_cls] and best[cls]:
+            return best[cls] < best[my_cls] * FASTER_CLASS
+        mine = me.get("place")
+        return not isinstance(mine, int) or c["place"] < mine
 
     def _my_speed(self, n: float, now: float, dist: float) -> Optional[float]:
         """Our speed in m/s from the lap distance between two snapshots (None until there are two)."""

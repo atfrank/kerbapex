@@ -53,6 +53,7 @@ class Advice:
         self.lap = 0                       # laps judged here, over sessions
         self.items: dict = {}              # (corner, kind) -> {name, told, lap, was, size, laps: [bool], state}
         self.apexes: dict = {}
+        self.book = None                   # wording.Wording: many ways to say the follow-ups
         self.asked = 0                     # follow-ups made, for the wording of the next
         self.lock = threading.RLock()      # "heard" comes from the speaker's thread
         self._load()
@@ -153,15 +154,20 @@ class Advice:
                 return self._say(i, kind, was, now, better, self.asked - 1), (num, kind, i["name"], now)
         return None
 
-    @staticmethod
-    def _say(i: dict, kind: str, was, now, better: bool, pick: int = 0) -> str:
+    def _say(self, i: dict, kind: str, was, now, better: bool, pick: int = 0) -> str:
         name, what = i["name"], WHAT.get(kind, "losing time")
         if better:
             if kind in METRES:
                 a, b = (max(5, int(round(x / 5) * 5)) for x in (was, now))
+                if a > b and self.book is not None:
+                    return self.book.say("better_metres", c=name, now=words(b), was=words(a))
                 if a > b:
                     return f"{name} is better, {words(b)} metres now and it was {words(a)}. Same again."
+            if self.book is not None:
+                return self.book.say("better", c=name)
             return f"{name} is better than when I brought it up. Keep going that way."
+        if self.book is not None:
+            return self.book.say("still", c=name, what=what)
         return STILL[pick % len(STILL)].format(name=name, what=what)
 
     def may_tell(self, num: int, kind: str) -> str:

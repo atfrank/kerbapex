@@ -3,46 +3,17 @@ this only changes the words, never what they mean or claim more than is known: a
 once before any comes back, so the same sentence is not heard twice in a row."""
 from __future__ import annotations
 
+import json
 import random
 import re
+import threading
+from collections import deque
+from pathlib import Path
 from typing import Optional
 
-# (the call as it is made, the other ways to say it); {0}, {1} are what the brackets matched
-LINES = [
-    (r"Local yellow ahead, careful\.", ["Yellow ahead, eyes up.", "Careful, yellows ahead of you.", "Yellows out in front of you, watch it.",
-                                         "Trouble ahead, yellow flag. Stay sharp.", "Yellow flag. No passing, pick your way through."]),
-    (r"Blue flag, faster car behind\. Let them by\.", ["Blue flag. Let this one go, it isn't your fight.", "Blues for you. Give them room.",
-                                                          "Faster car behind, blue flag. Let them through cleanly."]),
-    (r"Green flag, we're racing again\.", ["Green, green, green! Go!", "And we're green! Get after them.", "Green flag! Back to work."]),
-    (r"Safety car\. Full course yellow, keep to the delta\.", ["Full course yellow, safety car's out. Mind the delta.",
-                                                               "Safety car! Slow it down and stay on the delta."]),
-    (r"You have a penalty\. Check the screen\.", ["They've given us a penalty. It's on your screen.", "Bad news, that's a penalty. Check the screen."]),
-    (r"Penalty cleared\.", ["That's the penalty done. Head down now.", "Penalty's gone, we're clean again."]),
-    (r"It's started to rain\.", ["Rain! First drops are down.", "Here comes the rain. Careful on the way in."]),
-    (r"Rain has stopped, the track will start to dry\.", ["That's the rain done. It'll dry from here."]),
-    (r"Track's getting properly wet\. Think about wets\.", ["It's soaking out there. Have a think about wets."]),
-    (r"Track is drying out, slicks soon\.", ["It's coming to us, nearly slick weather."]),
-    (r"(\w+) laps to go\.", ["{0} laps left. Make them count.", "{0} to go. Keep it tidy.", "Just {0} laps now."]),
-    (r"Last lap\. Bring it home\.", ["This is it, last lap! Everything you've got.", "Final lap! Clean and quick, bring it home."]),
-    (r"(\w+) minutes to go\.", ["{0} minutes left on the clock.", "{0} minutes. Plenty can still happen.", "We're into the last {0} minutes."]),
-    (r"That's the chequered flag\. P(\d+)\. Well done\.", ["Chequered flag! P{0}. Great job today.", "And that's the flag! P{0}, really well driven."]),
-    (r"Fuel's good to the flag, about (.+) in hand\.", ["Forget about fuel, there's {0} to spare.", "Fuel's no problem, {0} in hand. Push.",
-                                                         "You're fine on fuel, {0} extra."]),
-    (r"Fuel is tight to the flag\. Lift and coast a little, about (.+) a lap\.",
-     ["We're marginal on fuel. Save me {0} a lap, lift a touch early.", "Fuel's going to be close. I need {0} a lap from you."]),
-    (r"Tyres are about half gone\. The (.+) is working hardest\.", ["Halfway through the tyres. Look after the {0}."]),
-    (r"Lap time (.+)\.", ["{0} that time.", "{0} on that one.", "That was a {0}."]),
-    (r"Turn ([\w -]+), brake ((?:just|at|before|after) .+)\.", ["Turn {0} next, brake {1}.", "Into turn {0}, brakes {1}.",
-                                                                "Here's turn {0}. Brake {1}."]),
-    (r"Turn ([\w -]+)\.", ["Turn {0} next.", "Here's turn {0}.", "Into turn {0}."]),
-    (r"P(\d+), (.+ ahead.*), (.+ behind)\.", ["You're P{0}. {1}, and {2}.", "{1}. {2}. That's P{0}.", "Still P{0}. {1}, {2}."]),
-    (r"Up to P(\d+)\.", ["Yes! That's P{0}!", "P{0} now, nice!", "Moving up, that's P{0}!", "P{0}! Keep it coming."]),
-    (r"Down to P(\d+)\.", ["We're back to P{0}. Shake it off.", "That's P{0} now. We'll get it back.", "P{0}. Regroup, plenty to fight for."]),
-    (r"I'm with you, (\w+)\.", ["Right, {0}, I'm on the radio. Let's have some fun.", "Radio's good, {0}. Show me something.",
-                                "{0}, I've got you on screen. Let's go."]),
-    (r"Go ahead, (\w+)\.", ["Yes, {0}?", "I'm listening, {0}.", "Talk to me, {0}."]),
-]
-LINES = [(re.compile(p), more) for p, more in LINES]
+from .phrases import BANK, CALLS
+
+LINES = [(re.compile(p), more) for p, more in CALLS]
 
 EXCITED = {"flag", "gap", "traffic", "finish", "praise", "progress", "penalty", "place"}
 
@@ -52,30 +23,69 @@ def mood(kind: str, text: str) -> str:
     return "up" if kind in EXCITED or "!" in text else ""
 
 
+def opening(text: str) -> str:
+    """How a sentence begins, to not begin two in a row alike (names and numbers left out)."""
+    return " ".join(w.lower().strip(",.!?") for w in text.split()[:2] if "{" not in w)
+
+
 class Wording:
-    def __init__(self, seed: Optional[int] = None):
+    """Picks the words. Every way of a call is used once before any comes back, also over a restart (kept in `path`), and among the ways
+    left it takes one that does not begin like the last few things said."""
+    OPENINGS = 6
+
+    def __init__(self, seed: Optional[int] = None, path: Optional[Path] = None):
         self.rng = random.Random(seed)
-        self.bags: dict = {}                       # call -> the ways not used yet this round
+        self.path = path
+        self.bags: dict = {}                       # call -> the numbers of the ways not used yet this round
         self.last: dict = {}
+        self.begun: deque = deque(maxlen=self.OPENINGS)
+        self.lock = threading.Lock()               # answers and calls are worded on different threads
+        try:
+            d = json.loads(path.read_text(encoding="utf-8")) if path else {}
+            self.bags = {str(k): [int(i) for i in v] for k, v in d["bags"].items()}
+            self.last = {str(k): int(v) for k, v in d["last"].items()}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            self.bags, self.last = {}, {}
+
+    def _choose(self, key: str, ways: list) -> str:
+        with self.lock:
+            bag = [i for i in self.bags.get(key, []) if i < len(ways)]
+            if not bag:
+                bag = list(range(len(ways)))
+                self.rng.shuffle(bag)
+            fine = [i for i in bag if i != self.last.get(key)] or bag
+            fresh = [i for i in fine if not opening(ways[i]) or opening(ways[i]) not in self.begun]
+            i = (fresh or fine)[-1]
+            bag.remove(i)
+            self.bags[key], self.last[key] = bag, i
+            self.begun.append(opening(ways[i]))
+            if self.path is not None:
+                try:
+                    tmp = self.path.with_suffix(".tmp")
+                    tmp.write_text(json.dumps({"bags": self.bags, "last": self.last}), encoding="utf-8")
+                    tmp.replace(self.path)
+                except OSError:
+                    pass
+            return ways[i]
+
+    @staticmethod
+    def _capitals(text: str) -> str:
+        return re.sub(r"(^|[.!?] )([a-z])", lambda x: x[1] + x[2].upper(), text)
+
+    def say(self, key: str, **facts) -> str:
+        """One of the bank's ways to say `key`, with its facts filled in."""
+        return self._capitals(self._choose(key, BANK[key]).format(**facts))
 
     def vary(self, text: str) -> str:
-        for i, (pat, more) in enumerate(LINES):
+        for pat, more in LINES:
             m = pat.fullmatch(text)
             if m is None:
                 continue
-            bag = self.bags.get(i)
-            if not bag:
-                bag = [None, *more]                # None: as it was
-                self.rng.shuffle(bag)
-                if bag[-1] == self.last.get(i, ""):
-                    bag.insert(0, bag.pop())
-                self.bags[i] = bag
-            way = self.last[i] = bag.pop()
-            if way is None:
+            way = self._choose(pat.pattern, ["", *more])            # "": as it was
+            if not way:
                 return text
             # a number word is only capital where the sentence starts with it
-            groups = [g if re.match(r"P?\d|[A-Z]\w* ", g) or pat.pattern.startswith(("I'm", "Go")) else g[:1].lower() + g[1:]
+            groups = [g if re.match(r"P?\d|[A-Z][A-Z]|[A-Z]\w* ", g) or pat.pattern.startswith(("I'm", "Go")) else g[:1].lower() + g[1:]
                       for g in m.groups()]
-            out = way.format(*groups)
-            return re.sub(r"(^|[.!?] )([a-z])", lambda x: x[1] + x[2].upper(), out)
+            return self._capitals(way.format(*groups))
         return text

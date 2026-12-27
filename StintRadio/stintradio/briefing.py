@@ -71,27 +71,36 @@ def race_length(race: Optional[dict]) -> str:
     return ""
 
 
-def briefing(kind: str, target: Optional[float], last: Optional[dict], pointers: list, laps_known: int, race: Optional[dict] = None) -> Msg:
+def briefing(kind: str, target: Optional[float], last: Optional[dict], pointers: list, laps_known: int, race: Optional[dict] = None,
+             book=None, known: bool = False, place: Optional[int] = None) -> Msg:
     """The spoken briefing at the start of a session.
     kind: practice, qualifying, race, warm-up. target: the lap time to beat (the reference). last: {best, laps, date} from last time
-    here. pointers: from CornerHistory.pointers (worst first). laps_known: clean laps seen here before."""
+    here. pointers: from CornerHistory.pointers (worst first). laps_known: clean laps seen here before. book: the phrase bank
+    (wording.Wording). known: these pointers were in an earlier briefing today, so they are not read out again.
+    A race gets a short one, without lap times and corners: it is given on the grid. place: where the car starts."""
     parts = [OPENING.get(kind, "Session briefing.")]
     length = race_length(race) if kind == "race" else ""
     if length:
         parts[0] += " " + length[0].upper() + length[1:]
+    if kind == "race":                                      # some twelve seconds to the lights: how long, from where, and good luck
+        if place:
+            parts.append(book.say("brief_grid", p=place) if book else f"You start P{place}.")
+        parts.append(book.say("brief_race") if book else CLOSING["race"])
+        return Msg(" ".join(p for p in parts if p), priority=1, expires=8.0, kind="brief")
     if target:
-        parts.append(f"The lap to beat is {say_laptime(target)}.")
+        parts.append(book.say("brief_target", lt=say_laptime(target)) if book else f"The lap to beat is {say_laptime(target)}.")
     elif last and last.get("best"):
         parts.append(f"Last time out here you set a {say_laptime(last['best'])}.")
-    if pointers:
-        n = 2 if kind == "race" else 3
-        lead = ("Where the time is: at", "Then at", "And at")
-        parts += [f"{lead[i]} {p['name']}, {pointer(p)}." for i, p in enumerate(pointers[:n])]
+    if pointers and known:
+        parts.append(book.say("brief_known") if book else "You know the corners to work on.")
+    elif pointers:
+        lead = (book.say("brief_where") if book else "Where the time is: at", "Then at", "And at")
+        parts += [f"{lead[i]} {p['name']}, {pointer(p)}." for i, p in enumerate(pointers[:3])]
     elif laps_known >= 3:
         parts.append("Nothing big stands out from your earlier runs here, so aim to be consistent.")
     else:
         parts.append("I haven't got much on you at this track in this car yet, so use the early laps to learn it and I'll start with pointers as we go.")
-    parts.append(CLOSING.get(kind, ""))
+    parts.append(book.say("brief_practice") if book and kind == "practice" else CLOSING.get(kind, ""))
     return Msg(" ".join(p for p in parts if p), priority=1, expires=120.0, kind="brief")
 
 

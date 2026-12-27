@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **A sensible race start** (`racestart.py`): on the grid he only says how long the race is, where you start, and good luck; no corners, lap times or
+  start fuel. Until thirty seconds after green there are no local yellows, blue flags, turn numbers or braking calls; a yellow still out then is called.
+  Gaps, the car behind, traffic and the battle start after lap one (or two and a half minutes). Lap one's time from a standing start is
+  not judged; he says where you are and the places won or lost. Safety car and penalties are always called. "Fifteen minutes to go"
+  is not said at the start of a fifteen-minute race. In any session, no yellow is called while you stand in the pits, or for your own spin.
+- **A phrase bank** (`phrases.py`): over 550 ways to say what he says most, 7 to 22 for each frequent call (it was 2 to 6). One is not used again
+  before the others were, also after a restart (`phrases_used.json`), and calls in a row do not begin alike.
+- **Less said about what has not changed**: a turn number comes back after three laps, then six, then twelve. A car of another class is called
+  as traffic only when it laps you or its class is really faster, at most one call in 25 seconds. A lap time is compared with the
+  reference on one lap and with the lap before on the next. A second briefing does not go through the same corners again. Your name comes in at most every fifth call.
 - **The Qwen voice** (`voice_engine: qwen`, `qwen.py`): the engineer in the voice of any short recording, made on this PC's graphics card.
   You set it up yourself (see the user guide). `python -m stintradio qwen record` makes the braking calls and the common calls beforehand, so
   only new sentences are made while you drive, at the lowest graphics priority. A take that rambles is thrown away and made again, and the

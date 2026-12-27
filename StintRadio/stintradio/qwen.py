@@ -222,14 +222,9 @@ def common(driver: str = "") -> list[str]:
     said = list(LiveService.CHECKING) + ["Go ahead."]
     if driver:
         calls += [f"Go ahead, {driver}.", f"I'm with you, {driver}."]
-    for t in calls:
-        for way in ways(t):
-            said.append(way)
-            if driver and driver not in way:
-                said.append(f"{driver}, {way if way[:2].isupper() else way[:1].lower() + way[1:]}")
-    more = [f"Turn {words(n)}." for n in range(1, 21)] + [f"{w} P{n}." for n in range(1, 21) for w in ("Up to", "Down to")]
-    more += [f"{words(n).capitalize()} {u} to go." for n in (2, 3, 5, 10, 15, 20, 30) for u in ("laps", "minutes")]
-    said += itertools.chain.from_iterable(ways(t) for t in more)
+    more = [f"Turn {words(n)}." for n in range(1, 21)] + [f"{w} P{n}." for n in range(1, 25) for w in ("Up to", "Down to")]
+    more += [f"{words(n).capitalize()} laps to go." for n in (10, 5, 3, 2)] + [f"{words(n).capitalize()} minutes to go." for n in (30, 15, 10, 5)]
+    said += itertools.chain.from_iterable(ways(t) for t in calls + more)
     return list(dict.fromkeys(said))
 
 

@@ -201,8 +201,8 @@ def test_a_fault_leaves_the_turn_number(tmp_path):
 
 def test_worded_differently_with_the_same_facts():
     w = Wording(1)
-    said = {w.vary("Turn one, brake just after the hundred board.") for _ in range(8)}
-    assert len(said) == 4 and all("urn one" in s and "just after the hundred board" in s for s in said)
+    said = {w.vary("Turn one, brake just after the hundred board.") for _ in range(9)}
+    assert len(said) == 9 and all("urn one" in s and "just after the hundred board" in s for s in said)
     assert {w.vary("Turn three, fast right.") for _ in range(8)} == {"Turn three, fast right."}      # not "fast right next"
 
 
