@@ -112,6 +112,17 @@ def test_the_folder_itself_is_not_moved_into_itself(places):
     assert R.newest(cfg) == f
 
 
+def test_the_newest_recording_is_found_after_it_was_moved(places):
+    src, to, cfg = places
+    make(src)
+    R.move_all(cfg, lambda: False)
+    assert R.newest(cfg) == to / NAME
+    blank = cfg.model_copy(update={"move_to": ""})
+    assert R.newest(blank) == to / NAME                                                # the setting was emptied: still found
+    R.say("Moving the recording…")
+    assert R.last_file() == str(to / NAME)                                             # a later message does not forget it
+
+
 def test_the_replay_of_the_recorded_race_is_found(tmp_path):
     t = datetime(2026, 12, 27, 12, 2).timestamp()
     rep = lambda name, at, session="Race": NS(name=name, timestamp=t + at, session=session)

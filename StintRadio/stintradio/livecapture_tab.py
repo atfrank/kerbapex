@@ -158,14 +158,14 @@ class RecordBox(ttk.Frame):
         return True
 
     def choose_folder(self) -> None:
-        d = filedialog.askdirectory(parent=self.winfo_toplevel(), initialdir=LC.folder(self.config_now()), title="Where recordings go")
+        d = filedialog.askdirectory(parent=self.winfo_toplevel(), initialdir=LC.folder(self.config_now()), title="Where recordings go (this window shows folders only, no videos)")
         if not d:
             return
         if self.save(folder=str(Path(d))) and any(p.lower().startswith(("dropbox", "onedrive")) for p in Path(d).parts):
             self.said = "That folder is synced: every recording would be uploaded while you race. Another folder is better."
 
     def choose_move(self) -> None:
-        d = filedialog.askdirectory(parent=self.winfo_toplevel(), initialdir=self.v["move_to"].get() or None, title="Where finished recordings are moved to")
+        d = filedialog.askdirectory(parent=self.winfo_toplevel(), initialdir=self.v["move_to"].get() or None, title="Where finished recordings are moved to (this window shows folders only, no videos)")
         if d:
             self.v["move_to"].set(str(Path(d)))
             self.save()
@@ -183,7 +183,7 @@ class RecordBox(ttk.Frame):
             self.said = "Studio is busy; upload when it has finished."
             return
         last = recordings.newest(self.config_now())
-        video = filedialog.askopenfilename(parent=self.winfo_toplevel(), title="Which recording?", filetypes=[("Recordings", "*.mp4")],
+        video = filedialog.askopenfilename(parent=self.winfo_toplevel(), title="Which recording?", filetypes=[("Recordings", "*.mp4"), ("All files", "*.*")],
                                            initialdir=str(last.parent) if last else LC.folder(self.config_now()), initialfile=last.name if last else "")
         if not video:
             return
@@ -216,8 +216,12 @@ class RecordBox(ttk.Frame):
                  after=lambda code: tab.state.set("Uploaded (private): the link is in the lines above." if code == 0 else "The upload did not finish; see above."))
 
     def show_folder(self) -> None:
-        d = Path(LC.folder(self.config_now()))
-        if d.is_dir() and sys.platform == "win32":
+        cfg = self.config_now()
+        last = recordings.newest(cfg)
+        d = last.parent if last else Path(LC.folder(cfg))
+        if last and sys.platform == "win32":
+            subprocess.Popen(["explorer", "/select,", str(last)], creationflags=NO_WINDOW)
+        elif d.is_dir() and sys.platform == "win32":
             os.startfile(str(d))
         else:
             self.said = "There are no recordings yet."
