@@ -190,12 +190,17 @@ other windows cannot get into it.
 
 **So that it does not cost you the race:** the encoding is done by the graphics card's video part, OBS runs hidden and below normal priority,
 and it is never started in the middle of a race by itself. If the recorder fails, the game and the engineer carry on. The line under the
-buttons counts lost frames and turns yellow when there are too many: then lower `recording.fps` or `recording.bitrate_mbps`. Turn off the
+buttons counts lost frames and turns yellow when there are too many: then set `recording.size` to `1440p` or `game`, or lower `recording.fps`. Turn off the
 capture functions of AMD Software (also *Instant GIF* and *Instant Replay*), or the card encodes everything twice. Do not record into a folder that Dropbox or
 OneDrive uploads.
 
-**Room:** about 13.5 GB an hour at 1920x1080 and 22.5 GB at 3440x1440. A recording does not start without room for an hour
-(`recording.minutes`) and stops while 10 GB is left (`recording.keep_free_gb`). A recording cut short by a crash still plays.
+**Picture quality:** the recording is 4K (3840 wide) even when the game's window is smaller, at 200 Mbit/s. Enlarging adds no detail to the
+game, but the overlay's text is drawn sharper, and YouTube gives a 4K video a much better picture than a 1080p one. For real extra detail
+run the game itself at a higher resolution. In a window with a title bar the picture is a little smaller than the screen; borderless or full screen
+uses all of it. `recording.size` can be `1440p` or `game` (as large as the window) instead.
+
+**Room:** about 90 GB an hour in 4K, 65 GB at `1440p`, 54 GB for a 1920x1080 window with `game`. When the drive has less room than an hour
+(`recording.minutes`) needs, the quality is lowered by itself, at most to 40 Mbit/s, and a note says so. A recording does not start without room for that, and stops while 10 GB is left (`recording.keep_free_gb`). A recording cut short by a crash still plays.
 When the drive of your folder drops out (a USB drive can), the recording goes to *Videos\KerbApex* instead, or goes on in a second file.
 
 **Moving to another drive:** put a folder in *When finished, move to*. Every finished recording then goes there while you are not driving;

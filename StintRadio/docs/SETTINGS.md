@@ -83,7 +83,8 @@ Generated from `stintradio/config.py` by `packaging/gen_settings_doc.py`. Settin
 | `auto` | `off` | start and stop by itself: off / race (races only) / session (practice and qualifying too) |
 | `fps` | `60` | frames a second; more than your screen shows only costs work |
 | `encoder` | `hevc` | the graphics card's own encoder: hevc / av1 / h264 |
-| `bitrate_mbps` | `0` | picture quality in Mbit/s; 0 = chosen from the size of the game's window |
+| `size` | `4k` | the picture is enlarged to this when the game's window is smaller, because YouTube gives a larger video a much better picture; game = as large as the window |
+| `bitrate_mbps` | `0` | picture quality in Mbit/s; 0 = by itself: 200 for 4K, less when the drive has less room |
 | `overlay` | `True` | the KerbApex overlay in the picture, where it is on your screen |
 | `mic` | `False` | your microphone, on a track of its own |
 | `mic_device` | `""` | part of its name ("Headset"); blank = the one of push-to-talk (live.ptt_mic), or else the Windows default |

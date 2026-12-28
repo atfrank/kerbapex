@@ -79,17 +79,35 @@ def copy_obs(source: Path, root: Optional[Path] = None) -> Path:
 
 # ---- the files OBS reads when it starts ------------------------------------------------------------------------------
 
+SIZES = {"4k": (3840, 2160), "1440p": (2560, 1440)}
+FAST_FROM = 3440 * 1440 * 60 * 1.05     # pixels a second the card's slower preset can surely keep up with
+
+
+def even(n: float) -> int:
+    n = int(n + 0.001)
+    return n - n % 4                                 # OBS makes the picture's width a multiple of 4, and would scale it to get there
+
+
+def picture(cfg: RecordingSettings, w: int, h: int) -> tuple:
+    """The recording's width and height for a game window of this size: enlarged as asked, never made smaller, the shape kept."""
+    tw, th = SIZES.get(cfg.size, (0, 0))
+    k = max(1.0, min(tw / w, th / h))
+    return even(w * k), even(h * k)
+
+
 def auto_bitrate(w: int, h: int, fps: int) -> int:
-    """Mbit/s for a clean picture: 30 for 1920x1080 at 60, about 50 for 3440x1440 at 60."""
-    return max(10, int(round(30 * (w * h / (1920 * 1080)) ** 0.6 * fps / 60 / 5) * 5))
+    """Mbit/s from which more is not visibly better, measured on race footage (RX 9070 XT, HEVC): about 120 for 1920x1080 at 60, 200 for 4K."""
+    return max(20, int(round(120 * (w * h / (1920 * 1080)) ** 0.37 * fps / 60 / 5) * 5))
 
 
 def bitrate(cfg: RecordingSettings, w: int, h: int) -> int:
+    """For a picture (not a window) of this size."""
     return cfg.bitrate_mbps or auto_bitrate(w, h, cfg.fps)
 
 
 def encoder_settings(cfg: RecordingSettings, w: int, h: int) -> dict:
-    return {"rate_control": "VBR", "bitrate": bitrate(cfg, w, h) * 1000, "preset": "balanced", "keyint_sec": 2}
+    preset = "quality" if w * h * cfg.fps <= FAST_FROM else "balanced"       # in 4K "quality" makes 77 frames a second, too close to 60
+    return {"rate_control": "VBR", "bitrate": bitrate(cfg, w, h) * 1000, "preset": preset, "keyint_sec": 2}
 
 
 def ini(sections: dict) -> str:

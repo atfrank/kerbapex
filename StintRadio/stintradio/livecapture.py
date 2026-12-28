@@ -27,7 +27,7 @@ from typing import Callable, Optional
 from . import livecapture_setup as RS
 from . import mp4tracks, voicewindow
 from .config import RecordingSettings, Settings
-from .overlay_window import GAMES, clean_geom, rect_for
+from .overlay_window import GAMES, MAX_H, MAX_W, clean_geom, rect_for
 
 NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 BELOW_NORMAL = 0x00004000 if sys.platform == "win32" else 0
@@ -62,13 +62,21 @@ def writable(where: str) -> bool:
         return False
 
 
-def even(n: int) -> int:
-    return int(n) - int(n) % 4                       # OBS makes the picture's width a multiple of 4, and would scale it to get there
-
-
 def gb_needed(cfg: RecordingSettings, w: int, h: int) -> float:
-    """Free space a recording must find: room for `minutes` of it, and what always stays free."""
+    """Free space a recording must find: room for `minutes` of it, and what always stays free. The size is the picture's."""
     return RS.bitrate(cfg, w, h) * 1e6 / 8 * cfg.minutes * 60 / GB + cfg.keep_free_gb
+
+
+LEAST_MBPS = 40                                       # a full drive may lower the picture quality to this, not further
+
+
+def fitted(cfg: RecordingSettings, w: int, h: int, free_gb: float) -> int:
+    """The bitrate for a picture of this size. Chosen by itself, it is lowered in steps of 10 so that `minutes` fit on the drive."""
+    best = RS.bitrate(cfg, w, h)
+    if cfg.bitrate_mbps:
+        return best
+    room = (free_gb - cfg.keep_free_gb) * GB * 8 / (cfg.minutes * 60) / 1e6
+    return best if room >= best else max(min(LEAST_MBPS, best), int(room // 10) * 10)
 
 
 def obs_window(title: str, cls: str, exe: str) -> str:
@@ -85,12 +93,13 @@ def overlay_place(geom: Optional[dict], outer: tuple, client: tuple) -> Optional
     return x - client[0], y - client[1], w, h
 
 
-def camera_box(cfg: RecordingSettings, w: int, h: int) -> dict:
-    """OBS's placement of the camera: a 16:9 box in a corner, the picture cropped to fill it."""
+def camera_box(cfg: RecordingSettings, w: int, h: int, scale: float = 1.0) -> dict:
+    """OBS's placement of the camera: a 16:9 box in a corner, the picture cropped to fill it. `scale`: how much larger the picture is than the window."""
     bw = w * cfg.camera_size
     bh = bw * 9 / 16
+    dx, dy = cfg.camera_dx * scale, cfg.camera_dy * scale
     left, top = "left" in cfg.camera_corner, "top" in cfg.camera_corner
-    return {"positionX": float(cfg.camera_dx if left else w - cfg.camera_dx - bw), "positionY": float(cfg.camera_dy if top else h - cfg.camera_dy - bh),
+    return {"positionX": float(dx if left else w - dx - bw), "positionY": float(dy if top else h - dy - bh),
             "alignment": 5, "boundsType": "OBS_BOUNDS_SCALE_OUTER", "boundsAlignment": 0, "boundsWidth": float(bw), "boundsHeight": float(bh),
             "cropToBounds": True}
 
@@ -230,6 +239,7 @@ class Obs:
     def __init__(self) -> None:
         self.c = None
         self.proc: Optional[subprocess.Popen] = None
+        self.scale = 1.0                                                     # how much larger the picture is than the game's window
 
     def launch(self, cfg: RecordingSettings, w: int, h: int, where: str) -> None:
         from driverdirector.launcher import clear_obs_crash_flags
@@ -281,6 +291,16 @@ class Obs:
         else:
             self.c.create_source_filter(source, name, kind, settings)
 
+    def sharp(self, source: str, size: tuple) -> None:
+        """Enlarge with OBS's sharpest filter; by itself it would enlarge a softer way. Without need for it (or without it) nothing changes."""
+        try:
+            if self.scale > 1.001:
+                self.filter(source, "Enlarge", "scale_filter", {"resolution": f"{size[0]}x{size[1]}", "sampling": "lanczos"})
+            elif "Enlarge" in [f["filterName"] for f in self.c.get_source_filter_list(source).filters]:
+                self.c.remove_source_filter(source, "Enlarge")
+        except Exception:                                                    # noqa: BLE001  (a softer picture is better than no recording)
+            pass
+
     def place(self, name: str, transform: dict) -> None:
         item = self.c.get_scene_item_id(RS.SCENE, name).scene_item_id
         self.c.set_scene_item_transform(RS.SCENE, item, transform)
@@ -296,20 +316,22 @@ class Obs:
             if i["inputName"] not in want:                                   # switched off since: its device is let go
                 self.c.remove_input(i["inputName"])
         l, t, r, b = win["client"]
-        w, h = even(r - l), even(b - t)
+        w, h = RS.picture(cfg, r - l, b - t)
+        self.scale = w / (r - l)
         self.c.set_video_settings(cfg.fps, 1, w, h, w, h)
         target = obs_window(win["title"], win["class"], win["exe"])
         fill = {"positionX": 0.0, "positionY": 0.0, "alignment": 5, "boundsType": "OBS_BOUNDS_SCALE_INNER", "boundsAlignment": 0,
                 "boundsWidth": float(w), "boundsHeight": float(h)}
         self.put("Game", "game_capture", {"capture_mode": "window", "window": target, "priority": 2, "capture_cursor": False,
                                           "capture_overlays": False, "limit_framerate": True})
+        self.sharp("Game", (w, h))
         self.place("Game", fill)
         if cfg.camera:
             self.put("Camera", "dshow_input", {})                            # without a device it opens nothing yet
             cam = pick(self.devices("Camera", "video_device_id"), cfg.camera_device)
             if cam:
                 self.put("Camera", "dshow_input", {"video_device_id": cam["itemValue"], "res_type": 1, "resolution": "1280x720", "frame_interval": 333333})
-                self.place("Camera", camera_box(cfg, w, h))
+                self.place("Camera", camera_box(cfg, w, h, self.scale))
             else:
                 self.c.remove_input("Camera")
                 notes.append("the camera was not found")
@@ -344,9 +366,12 @@ class Obs:
 
     def overlay(self, base: str, at: tuple) -> None:
         x, y, w, h = at
+        k = max(1.0, min(self.scale, MAX_W / w, MAX_H / h))                  # drawn anew at the larger size, so its text stays sharp
+        x, y, w, h = x * self.scale, y * self.scale, round(w * k), round(h * k)
         self.put("Overlay", "browser_source", {"url": base + "/overlay_native", "width": w, "height": h, "fps_custom": True, "fps": 15,
                                                "reroute_audio": False, "shutdown": False, "restart_when_active": False})
-        self.place("Overlay", {"positionX": float(x), "positionY": float(y), "alignment": 5, "boundsType": "OBS_BOUNDS_NONE"})
+        self.place("Overlay", {"positionX": float(x), "positionY": float(y), "alignment": 5, "boundsType": "OBS_BOUNDS_NONE",
+                               "scaleX": self.scale / k, "scaleY": self.scale / k})
 
     def has_picture(self) -> bool:
         """OBS has hold of the game's picture (it takes a second or two after the scene is built)."""
@@ -469,6 +494,7 @@ class Recorder:
         self.notes: list = []
         self.built: Optional[tuple] = None
         self.last: dict = {}
+        self.rate, self.size, self.launched = 0, (1920, 1080), 0          # Mbit/s and size of the picture; the Mbit/s OBS was started with
 
     def say(self, state: str, message: str = "", **more) -> None:
         self.status = {"state": state, "message": message, "at": time.time(), "pid": os.getpid(), "notes": self.notes, **more}
@@ -496,14 +522,24 @@ class Recorder:
         win = self.game.window()
         if win is None:
             raise Problem("The game's window is minimised: bring it up first.")
-        w, h = win["client"][2] - win["client"][0], win["client"][3] - win["client"][1]
+        w, h = RS.picture(self.cfg, win["client"][2] - win["client"][0], win["client"][3] - win["client"][1])
         where = next((d for d in dict.fromkeys((self.where, folder(RecordingSettings()))) if self.writable(d)), None)
         if where is None:
             raise Problem(f"The folder for recordings cannot be written to: {self.where}")
-        have, need = self.free(where) / GB, gb_needed(self.cfg, w, h)
+        have = self.free(where) / GB
+        rate = fitted(self.cfg, w, h, have)
+        need = gb_needed(self.cfg.model_copy(update={"bitrate_mbps": rate}), w, h)
         if have < need:
             raise Problem(f"Not enough room: {where} has {have:.0f} GB free and {self.cfg.minutes} minutes need about {need:.0f} GB.")
+        self.rate, self.size = rate, (w, h)
         return win
+
+    def room_changed(self) -> bool:
+        """The drive has clearly less or more room than when OBS was started, so another picture quality fits."""
+        try:
+            return abs(fitted(self.cfg, *self.size, self.free(self.where) / GB) - self.rate) >= 20
+        except OSError:
+            return False
 
     def scene_key(self, win: dict) -> tuple:
         """What the scene was built for: when this changes it is built again."""
@@ -512,10 +548,12 @@ class Recorder:
     def ready(self) -> None:
         """OBS up and the scene built, before the race, so the start itself costs nothing."""
         self.win = self.check()
-        l, t, r, b = self.win["client"]
+        if self.obs.alive() and abs(self.launched - self.rate) >= 20:
+            self.obs.close()                                     # it reads the picture quality only when it starts; a small step is not worth that
         if not self.obs.alive():
             self.say("preparing", "Starting the recorder…")
-            self.obs.launch(self.cfg, even(r - l), even(b - t), self.where)
+            self.obs.launch(self.cfg.model_copy(update={"bitrate_mbps": self.rate}), *self.size, self.where)
+            self.launched = self.rate
         key = self.scene_key(self.win)
         self.geom = (self.fetch(self.base + "/api/overlay") or {}).get("geom")
         if self.geom is None and key[-1]:                        # never moved: where the overlay puts itself
@@ -523,6 +561,8 @@ class Recorder:
             self.geom = default_geom("top-right", (640, 420), 24)
         self.notes = self.obs.build(self.cfg, self.win, self.base, self.geom, key[3])
         self.built = key
+        if self.rate < RS.bitrate(self.cfg, *self.size):
+            self.notes.append(f"the drive has little room, so the picture quality is lowered to {self.rate} Mbit/s")
         amd = amd_also_records()
         if amd:
             self.notes.append(amd)
@@ -665,7 +705,7 @@ class Recorder:
                     skip = self._after()
                 else:
                     skip = False
-                    if win and not seen["driving"] and self.scene_key(win) != self.built:
+                    if win and not seen["driving"] and (self.scene_key(win) != self.built or self.room_changed()):
                         self.ready()
                     self.say("waiting", waiting + ". Ready.", **self.last)
             except Exception as e:                               # noqa: BLE001
