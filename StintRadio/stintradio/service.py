@@ -130,6 +130,7 @@ class LiveService:
         self.wear_hist: list = []                  # (laps completed, average tyre wear 0..1) at each line crossing
         self._map_laps: dict = {}                  # (track key, car key) -> the own lap drawn when the reference has no positions
         self._map_view: Optional[dict] = None      # the last track map made (they are only remade when the id changes)
+        self.rev_key, self.rev_top, self.shift_marks = None, 0.0, {}   # the rev bar: this car, its highest rpm, its best upshift per gear
         self.lap_stamp = 0                         # counts the laps finished: the time-loss halo is made again after each
         self.loss_lap: Optional[LP.Lap] = None     # the last lap finished, for the halo on the map
         from .history import CornerHistory
@@ -1449,6 +1450,10 @@ class LiveService:
             if completed < 4:
                 return
             frames = tips._frames(path)
+            try:
+                self.shift_marks = {p["gear"]: round(p["best_rpm"]) for p in tips.shift_plan(frames)}
+            except Exception:                                        # the rev bar then shows no point; nothing else is affected
+                pass
             have_bias = (self.setup_watch.stable.get("brake_bias", -1) or -1) >= 0
             base = tips.calibration(frames)
             if have_bias and base is not None and completed - self._prop_lap >= 6:
@@ -1561,6 +1566,7 @@ class LiveService:
                         "game_delta": round(s.delta_best, 3), "ref": self.ref_info,
                         "fuel": s.fuel if s.fuel >= 0 else None, "tyre_temp": [round(t) for t in s.tyre_temp] or None})
             out["map"] = {"id": self._map_key(s)[0], "dist": round(s.dist, 1), "cars": trackmap.around(snap)}
+            out["rev"] = self._rev(s)
             if snap and snap.get("sector_flags") is not None:
                 out["map"]["yellow"] = [f > 0 for f in snap["sector_flags"]]   # the sectors with a yellow flag out now
             out["focus"] = self.focus_list()
@@ -1642,6 +1648,18 @@ class LiveService:
         if cur and trackmap.has_positions(cur):
             return f"learning:{where}:{self.builder.lap}:{len(cur) // 250}{ref_t}", "learning", cur
         return None, None, []
+
+    def _rev(self, s) -> Optional[dict]:
+        """Engine speed for the rev bar: now, the gear, the best point to change up in that gear (from this car's own shifts, after each lap),
+        and the highest speed seen with this car."""
+        rpm = getattr(s, "rpm", 0) or 0
+        if rpm <= 0:
+            return None
+        key = (s.track, s.car)
+        if self.rev_key != key:
+            self.rev_key, self.rev_top, self.shift_marks = key, 0.0, {}
+        self.rev_top = max(self.rev_top, rpm)
+        return {"rpm": round(rpm), "gear": s.gear, "shift": self.shift_marks.get(s.gear), "max": round(self.rev_top)}
 
     def _map_key(self, s) -> tuple:
         """(id, source, samples) of the drawing; the id also changes after each lap, when the time-loss halo changes."""

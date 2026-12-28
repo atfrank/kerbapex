@@ -309,6 +309,7 @@ class Model:
         self.track, self.me, self.cars, self.delta, self.sectors, self.focus = None, None, {}, None, None, []
         self.missed, self.map_id = 0, None
         self.yellow: list = []                        # per sector: a yellow flag out now
+        self.rev: Optional[dict] = None               # the rev bar: rpm, gear, best upshift for this gear, highest rpm seen
         self.countdown, self.guide = Countdown(), None    # the braking guide: its readings, and what to show in this frame
         self.caption = ""                             # a call the voice could not speak, shown as text for a few seconds
 
@@ -335,6 +336,7 @@ class Model:
             return
         self.missed = 0
         self.delta, self.sectors, self.focus = s.get("delta"), s.get("sector_delta"), s.get("focus") or []
+        self.rev = s.get("rev") or None
         m = s.get("map")
         if not m:
             return
@@ -666,6 +668,40 @@ def edit_items(w: int, h: int, u: float, th: dict) -> list:
     return items
 
 
+REV_NEAR = 400                                    # rpm below the best change-up point at which the bar turns amber
+
+
+def rev_items(model: Model, box: tuple, u: float, th: dict) -> list:
+    """The rev bar along the bottom of the map: the engine speed now, a tick at the best point to change up for this gear (from your
+    own shifts), green below it, amber close to it, red and "SHIFT" at it."""
+    r = model.rev
+    if not r or not r.get("rpm") or model.stale:
+        return []
+    mx, my, mw, mh = box
+    bh = max(24.0, u * 3.4)
+    if mh < bh * 4:
+        return []
+    pad = u * 0.6
+    x, y, w = mx + pad, my + mh - bh - pad, mw - 2 * pad
+    rpm, shift = r["rpm"], r.get("shift")
+    top = max(r.get("max") or 0, shift or 0, rpm, 1000) * 1.02
+    if shift and rpm >= shift:
+        colour, word = th["bad"], "SHIFT"
+    elif shift and rpm >= shift - REV_NEAR:
+        colour, word = th["warn"], ""
+    else:
+        colour, word = th["good"], ""
+    items = [("rect", x, y, w, bh, bh * 0.3, th["chip"], th["chip_edge"], 1.0, False),
+             ("rect", x, y, w * min(1.0, rpm / top), bh, bh * 0.3, colour, None, 0, False)]
+    if shift:
+        tick = x + w * min(1.0, shift / top)
+        items.append(("line", [(tick, y - bh * 0.25), (tick, y + bh * 1.25)], False, th["ink"], max(1.5, u * 0.2)))
+    gear = r.get("gear")
+    text = " ".join(p for p in (f"{rpm:,} rpm", f"G{gear}" if gear else "", f"shift {shift:,}" if shift else "", word) if p)
+    items.append(_text(text, (x, y, w, bh), min(fit_size(text, w, bh), bh * 0.66), "center", th["ink"], th["halo"]))
+    return items
+
+
 def dynamic_items(model: Model, w: int, h: int, theme: str, edit: bool = False) -> list:
     """Everything that changes between frames."""
     th, lay = THEMES.get(theme, THEMES["light"]), layout(w, h)
@@ -678,6 +714,7 @@ def dynamic_items(model: Model, w: int, h: int, theme: str, edit: bool = False) 
     if model.track and model.me and model.me.shown is not None:
         view = fit(model.track["pts"], lay["map"])
         items += map_items(model, lay["map"], view, w, lay["u"], th)
+        items += rev_items(model, lay["map"], lay["u"], th)
         nx = next_zone(model.track.get("zones"), model.me.shown, model.lap)
         if nx and lay["next"][3] > 4 and not guide:
             near = nx["inside"] or nx["ahead"] < LIT_M

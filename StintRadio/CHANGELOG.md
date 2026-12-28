@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The rev bar on the overlay: the engine speed in rpm and gear, a tick at the best point to change up (from your own shifts), amber close to it and red with SHIFT at it.
+- The voice says a place as a person does: "position sixteen", not "P16" (the text on screen is unchanged).
 - The map on the overlay: a yellow stretch where a sector has a yellow flag out, and a halo under the track showing where the last lap gained (green) or lost (red) time against the reference.
 - Self-improvement mode: no daily limit on builds any more. It still tries one change at a time and reviews at most six sessions a day.
 - YouTube uploads: when the channel has reached YouTube's upload limit, KerbApex says so in plain words, the reason stays under the buttons, and
