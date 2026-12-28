@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 from typing import Callable, Optional
 
+from . import trackmap
 from .brakeguide import Countdown
 
 LIT_M, TRAIL_M, EASE_S, PREDICT_S, MAX_MS = 300.0, 160.0, 0.22, 1.6, 110.0
@@ -33,6 +34,7 @@ CASING, LINE, REF_LINE = (5, 7, 12, 215), (245, 248, 252, 255), (95, 185, 255, 2
 ZONE, KERB, WHITE, DARK = (255, 70, 90), (225, 6, 0, 255), (244, 244, 244, 255), (5, 7, 12, 255)
 FRAME = ((124, 108, 255), (42, 125, 225), (225, 6, 0))     # the gradient of the branded border, top-left to bottom-right
 TRAIL = (150, 135, 255)
+GAIN, LOSS, YELLOW = (60, 220, 120), (255, 80, 60), (255, 214, 0, 255)     # the time-loss halo; a yellow flag on the map
 
 
 # ---- colours ------------------------------------------------------------------------------------------------------------
@@ -306,6 +308,7 @@ class Model:
     def __init__(self) -> None:
         self.track, self.me, self.cars, self.delta, self.sectors, self.focus = None, None, {}, None, None, []
         self.missed, self.map_id = 0, None
+        self.yellow: list = []                        # per sector: a yellow flag out now
         self.countdown, self.guide = Countdown(), None    # the braking guide: its readings, and what to show in this frame
         self.caption = ""                             # a call the voice could not speak, shown as text for a few seconds
 
@@ -336,6 +339,7 @@ class Model:
         if not m:
             return
         self.map_id = m.get("id")
+        self.yellow = list(m.get("yellow") or [])
         if self.me is None:
             self.me = Mover()
         self.me.reading(m["dist"], now, self.lap)
@@ -432,12 +436,38 @@ def track_items(t: dict, view: Callable) -> list:
     return items
 
 
+def _loss_key(v: float) -> Optional[tuple]:
+    """(green or red, how strong 0-3) for a stretch of the time-loss halo; None where the time is about the same."""
+    if abs(v) < 0.01:
+        return None
+    return (v > 0, min(3, int(3 * min(1.0, abs(v) / trackmap.LOSS_FULL_S))))
+
+
+def loss_items(t: dict, view: Callable) -> list:
+    """The time-loss halo under the map: red where the last lap lost time against the reference, green where it gained, the
+    stronger the colour the more. Stretches of one colour are drawn as one line."""
+    loss = t.get("loss")
+    if not loss:
+        return []
+    pts = [view(p) for p in t["pts"]]
+    n, end = len(pts), len(pts) if t.get("closed") else len(pts) - 1
+    items, key, start = [], None, 0
+    for k in range(end + 1):
+        kk = None if k == end else _loss_key(loss[k])
+        if kk != key:
+            if key is not None:
+                items.append(("line", [pts[j % n] for j in range(start, k + 1)], False, (LOSS if key[0] else GAIN) + (80 + 50 * key[1],), 26.0))
+            key, start = kk, k
+    return items
+
+
 def static_items(w: int, h: int, track: Optional[dict], brand: bool = True, border: bool = False) -> list:
     """What only changes with the window, the track, the mark or the border: drawn once, kept and copied under every frame."""
     lay = layout(w, h)
     items = (border_items(w, h, lay["u"]) if border else []) + (mark_items(w, h, lay["u"], border) if brand else [])
     if track:
-        items += track_items(track, fit(track["pts"], lay["map"]))
+        view = fit(track["pts"], lay["map"])
+        items += loss_items(track, view) + track_items(track, view)
     return items
 
 
@@ -542,6 +572,14 @@ def map_items(model: Model, box: tuple, view: Callable, w: int, u: float, th: di
             items.append(("line", pts, False, ZONE + (round(90 * lit),), 9 + 9 * lit))
         items.append(("line", pts, False, DARK[:3] + (200,), 7 + 4 * lit))
         items.append(("line", pts, False, ZONE + (round(150 + 105 * lit),), 4 + 4 * lit))
+    edges = [t["from"]] + list(t.get("sectors") or []) + [t["to"]]     # a yellow flag: the whole sector it is in
+    if len(edges) == 4:
+        for k, on in enumerate(model.yellow[:3]):
+            a, b = max(t["from"], edges[k]), min(t["to"], edges[k + 1])
+            pts = [p for p in (place(a + (b - a) * j / 12) for j in range(13)) if p] if on and b > a else []
+            if len(pts) >= 2:
+                items.append(("line", pts, False, DARK[:3] + (200,), 14.0))
+                items.append(("line", pts, False, YELLOW, 8.0))
     tsize = max(13.0, u * 2.6)
     for n, x, y in turn_spots(t, view, tsize):    # the turn numbers, under the cars and the trail
         items.append(_text(str(n), (x - tsize, y - tsize * 0.7, tsize * 2, tsize * 1.4), tsize, "center", th["ink"], th["halo"]))

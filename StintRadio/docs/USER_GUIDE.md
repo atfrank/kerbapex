@@ -147,6 +147,7 @@ choices, pit-lane time loss), it says so.
   In exclusive-fullscreen use the Steam overlay: Shift+Tab, web browser, enter the address, pin it.
 - The overlay over a windowed or borderless game: the control panel's Overlay Start, or `python -m stintradio overlay`. **See-through** in the
   Overlay tab (`--engine native`) is a window with no background at all; **Browser window** is the older one.
+- **The map on the overlay** shows two things on top of the track. A **yellow** stretch is a sector with a yellow flag out now; the game reports flags per sector, so the stretch covers the whole sector, not one spot. A sector's end is only known after you have driven a full lap of that track with sector times, so no yellow shows before that. A **halo** under the track shows where your last completed lap gained or lost time against the reference lap: **green** where you gained, **red** where you lost, stronger the more time it was. It is drawn after each lap, not live.
   Keys that work while the game has the focus, all with **Ctrl+Alt**: **O** move / resize, **S** next shape, **=** and **-** bigger and smaller,
   **B** border, **M** KerbApex mark, **T** light or dark, **R** reset the layout, **Q** close.
   Before each corner it counts down to the reference lap's braking point ("TURN 5 · 120 m"), then shows "T5 BRAKE NOW". Say "hide

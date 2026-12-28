@@ -130,6 +130,8 @@ class LiveService:
         self.wear_hist: list = []                  # (laps completed, average tyre wear 0..1) at each line crossing
         self._map_laps: dict = {}                  # (track key, car key) -> the own lap drawn when the reference has no positions
         self._map_view: Optional[dict] = None      # the last track map made (they are only remade when the id changes)
+        self.lap_stamp = 0                         # counts the laps finished: the time-loss halo is made again after each
+        self.loss_lap: Optional[LP.Lap] = None     # the last lap finished, for the halo on the map
         from .history import CornerHistory
         from .session import SessionWatch
         self.sessions = SessionWatch()             # which session this is, a new one starting, the pit lane
@@ -1085,6 +1087,7 @@ class LiveService:
                 for k in sorted(self.recent_laps)[:-6]:
                     del self.recent_laps[k]
                 self.last_sectors = list(done.sectors)
+                self.lap_stamp, self.loss_lap = self.lap_stamp + 1, done
                 self._learn_sectors(s.track, done)
                 self.last_sector_delta = self.sector_deltas(done.samples, s.track, final=done.time)
                 if not self.replaying:
@@ -1557,7 +1560,9 @@ class LiveService:
                         "delta": self.coach.delta(LP.Lap(s.track, s.car, 0.0, "live", self.builder.cur)) if self.coach and self.builder.cur else None,
                         "game_delta": round(s.delta_best, 3), "ref": self.ref_info,
                         "fuel": s.fuel if s.fuel >= 0 else None, "tyre_temp": [round(t) for t in s.tyre_temp] or None})
-            out["map"] = {"id": self._map_source(s)[0], "dist": round(s.dist, 1), "cars": trackmap.around(snap)}
+            out["map"] = {"id": self._map_key(s)[0], "dist": round(s.dist, 1), "cars": trackmap.around(snap)}
+            if snap and snap.get("sector_flags") is not None:
+                out["map"]["yellow"] = [f > 0 for f in snap["sector_flags"]]   # the sectors with a yellow flag out now
             out["focus"] = self.focus_list()
             if self.experiment is not None:
                 out["experiment"] = f"Testing {self.experiment.label}: judging the next two clean laps"
@@ -1638,14 +1643,20 @@ class LiveService:
             return f"learning:{where}:{self.builder.lap}:{len(cur) // 250}{ref_t}", "learning", cur
         return None, None, []
 
+    def _map_key(self, s) -> tuple:
+        """(id, source, samples) of the drawing; the id also changes after each lap, when the time-loss halo changes."""
+        mid, source, samples = self._map_source(s)
+        return (f"{mid}|{self.lap_stamp}" if mid else None), source, samples
+
     def track_map(self) -> dict:
         """The drawing behind the race page's map (fetched when the id in race_view changes): the outline, what it is
-        made from and the reference's braking zones. {} until there is something to draw."""
+        made from, the reference's braking zones, the time lost or gained on the last lap (`loss`, seconds per stretch,
+        + lost) and the sector ends (`sectors`, metres). {} until there is something to draw."""
         with self.lock:
             s = self.sample
             if s is None:
                 return {}
-            mid, source, samples = self._map_source(s)
+            mid, source, samples = self._map_key(s)
             if mid is None:
                 return {}
             if self._map_view is not None and self._map_view["id"] == mid:
@@ -1653,9 +1664,14 @@ class LiveService:
             line = trackmap.outline(samples, s.track_len, turn_sign=getattr(self.reader, "TURN_SIGN", 0))
             if line is None:
                 return {}
+            loss = None
+            lap = self.loss_lap
+            if self.coach and lap is not None and lap.track == s.track:
+                loss = trackmap.loss_profile(lap.samples, self.coach.ref_elapsed, line["from"], line["to"], line["closed"])
             self._map_view = {"id": mid, "source": source, "track": s.track, **line,
                               "zones": trackmap.braking_zones(self.coach.corners) if self.coach else [],
-                              "turns": trackmap.turns(self.coach.corners) if self.coach else []}
+                              "turns": trackmap.turns(self.coach.corners) if self.coach else [],
+                              "loss": loss, "sectors": list(self.sector_bounds.get(s.track) or [])}
             return self._map_view
 
     def _learn_sectors(self, track: str, lap) -> None:
