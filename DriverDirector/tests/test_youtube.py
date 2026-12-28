@@ -162,6 +162,28 @@ def test_upload_drops_the_ai_flag_when_the_api_does_not_know_it(google, tmp_path
     assert "containsSyntheticMedia" not in m.init_bodies[1]["status"]
 
 
+@pytest.mark.parametrize("reason, says", [("uploadLimitExceeded", "limit on how many videos"), ("quotaExceeded", "daily upload quota"),
+                                          ("somethingElse", "^400: The user has done something.$")])
+@pytest.mark.parametrize("at", ["POST", "PUT"])
+def test_a_refusal_is_one_plain_line(google, tmp_path, monkeypatch, reason, says, at):
+    m, cfg = google
+    yt.authorize(cfg, open_browser=approve, timeout=10)
+    video = tmp_path / "v.mp4"
+    video.write_bytes(b"x" * 500)
+    raw = json.dumps({"error": {"code": 400, "message": "The user has done something.", "errors": [{"domain": "youtube.video", "reason": reason}]}}, indent=2)
+    real, asked = yt._request, []
+
+    def refuse(method, url, *a, **k):
+        if method == at:
+            asked.append(url)
+            return 400, {}, raw.encode()
+        return real(method, url, *a, **k)
+    monkeypatch.setattr(yt, "_request", refuse)
+    with pytest.raises(yt.YouTubeError, match=says) as e:
+        yt.upload(cfg, str(video), "t", "d", chunk=1000, sleep=lambda s: None)
+    assert "\n" not in str(e.value) and len(asked) == 1                 # not asked again and again
+
+
 def test_upload_validates_inputs(google, tmp_path):
     _, cfg = google
     with pytest.raises(yt.YouTubeError):

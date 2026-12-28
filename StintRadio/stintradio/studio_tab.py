@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
+from pathlib import Path
 from tkinter import messagebox, ttk
 from typing import Callable, Optional
 
@@ -172,7 +173,14 @@ class StudioTab(ttk.Frame):
         self.state.set("Working; each video takes about 45 minutes. The finished videos are in OBS's output folder.")
         self._run(self._studio("last", "5"), after=lambda code: self.state.set("All five are done." if code == 0 else "It stopped before all five were made; see above."))
 
-    def _run(self, cmd: list, after: Callable[[int], None]) -> None:
+    def upload_ended(self, code: int) -> None:
+        """The reason stays in the line under the buttons, and in uploads.log."""
+        self.state.set("Uploaded (private): the link is in the lines above." if code == 0 else
+                       (self.last if self.last.startswith("The upload failed") else "The upload did not finish; see above.") + "  (Logs tab: uploads.log)")
+
+    def _run(self, cmd: list, after: Callable[[int], None], keep: Optional[Path] = None) -> None:
+        """`keep`: a log the lines are also written to."""
+        self.last = ""
         try:
             self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, creationflags=NO_WINDOW)
         except OSError as e:
@@ -184,11 +192,16 @@ class StudioTab(ttk.Frame):
             p = self.proc
             for line in p.stdout:
                 line = line.rstrip()
+                self.last = line or self.last
+                if keep is not None:
+                    studio.keep_line(keep, line)
                 v = video_from(line)
                 if v:
                     self.video = v
                 self.later(lambda l=line: (self.log(l), self.state.set(l[:140]) if l else None))
             code = p.wait()
+            if keep is not None:
+                studio.keep_line(keep, "finished" if code == 0 else f"ended without an upload (code {code})")
             self.later(lambda: (self._busy(False), after(code)))
         threading.Thread(target=pump, daemon=True).start()
 
@@ -218,7 +231,7 @@ class StudioTab(ttk.Frame):
         self.log("Uploading as a private draft…", clear=True)
         self.state.set("Uploading; a race video is a few gigabytes.")
         self._run(studio.command("upload", self.video, self.made_from, "--privacy", "private"),
-                  after=lambda code: self.state.set("Uploaded (private): the link is in the lines above." if code == 0 else "The upload did not finish; see above."))
+                  after=self.upload_ended, keep=studio.upload_log(self.video))
 
     def show_video(self) -> None:
         if self.video and os.path.exists(self.video):

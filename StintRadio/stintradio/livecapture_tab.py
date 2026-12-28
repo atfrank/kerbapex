@@ -279,8 +279,7 @@ class RecordBox(ttk.Frame):
             return
         tab = self.master
         tab.log("Uploading as a private draft…", clear=True)
-        tab._run(LC.command("upload", video),
-                 after=lambda code: tab.state.set("Uploaded (private): the link is in the lines above." if code == 0 else "The upload did not finish; see above."))
+        tab._run(LC.command("upload", video), after=tab.upload_ended, keep=studio.upload_log(video))
 
     def show_folder(self) -> None:
         cfg = self.config_now()

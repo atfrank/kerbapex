@@ -21,7 +21,7 @@ Double-click **Start KerbApex.bat** (or run `python -m stintradio gui`). One win
   rounds (a headless Claude session on its own branch; nothing is merged without you).
 - **Studio:** record your race while you drive, upload it, and make videos of RaceRoom replays (sections 8 and 9).
 - **Improve:** self-improvement mode, what the engineer is trying and what he did (section 10).
-- **Logs:** `stintradio.log` and the sound-by-sound `audio.log`, refreshed as you watch.
+- **Logs:** `stintradio.log`, the sound-by-sound `audio.log` and `uploads.log` (every YouTube upload and why one failed), refreshed as you watch.
 
 The panel can be closed at any time: it only talks to StintRadio and never stops it by itself.
 

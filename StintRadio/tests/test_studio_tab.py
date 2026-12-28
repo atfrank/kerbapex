@@ -35,3 +35,25 @@ def test_a_studio_run_is_never_taken_for_a_stray_server():
     from stintradio import housekeeping as H
     assert H.kind("python.exe -m stintradio studio make X") == "other"
     assert H.kind("pythonw.exe -m stintradio --video s.sqlite --port 6421") == "server"
+
+
+def test_an_upload_is_kept_in_the_log_and_its_reason_stays_in_view(tmp_path, monkeypatch):
+    import sys
+    import time
+    from types import SimpleNamespace
+    from stintradio import studio, studio_tab
+    monkeypatch.setattr(studio, "data_dir", lambda: tmp_path)
+    shown = []
+    tab = SimpleNamespace(proc=None, video=None, last="", _busy=lambda on: None, log=lambda t, clear=False: None, later=lambda fn: fn(),
+                          state=SimpleNamespace(set=shown.append))
+    end = lambda code: studio_tab.StudioTab.upload_ended(tab, code)
+    for code, line in ((1, "The upload failed: the limit is reached"), (0, "Uploaded as a private draft: x  https://youtu.be/abc")):
+        studio_tab.StudioTab._run(tab, [sys.executable, "-c", f"print({line!r}); raise SystemExit({code})"], end, keep=studio.upload_log("C:/Videos/race.mp4"))
+        for _ in range(200):
+            if shown and "uploads.log" in shown[-1]:
+                break
+            time.sleep(0.05)
+        text = (tmp_path / "uploads.log").read_text(encoding="utf-8")
+        assert line in text and "--- race.mp4" in text and "C:/Videos" not in text
+        assert ("the limit is reached" in shown[-1]) == bool(code)
+        shown.clear()

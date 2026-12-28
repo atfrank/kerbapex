@@ -34,6 +34,8 @@ First look: **Tools > Check my setup** in the panel, the dashboard at <http://12
 | The drive is nearly full | In the lowest quality an hour needs about 18 GB, and 10 GB always stays free. With less than that no recording starts, and a running one stops. |
 | Files are too big to keep or upload | Set `recording.size` to `1440p` (about 75 GB an hour) or `game` (as large as the game's window). |
 | The picture looks soft | Enlarging adds no detail. Run the game borderless at the screen's full size, or at a higher resolution if your graphics card can do it. |
+| "Your channel has reached YouTube's limit" | YouTube allows a channel only so many videos in about a day, whatever their size. Try again in a few hours or tomorrow. A verified phone number (`youtube.com/verify`) can raise the limit. |
+| An upload failed and you want to know why | The Logs tab, `uploads.log`: every upload with its time and what YouTube answered. |
 | *Upload to YouTube…* asks for a file | Press *Connect YouTube* first; [DriverDirector's README](../../DriverDirector/README.md#youtube) says how to get the file. |
 
 Settings changes apply after restart. To collect information for support, send `stintradio.log` and the output of
