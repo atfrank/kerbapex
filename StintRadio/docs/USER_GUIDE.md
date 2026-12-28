@@ -196,11 +196,12 @@ OneDrive uploads.
 
 **Picture quality:** the recording is 4K (3840 wide) even when the game's window is smaller, at 200 Mbit/s. Enlarging adds no detail to the
 game, but the overlay's text is drawn sharper, and YouTube gives a 4K video a much better picture than a 1080p one. For real extra detail
-run the game itself at a higher resolution. In a window with a title bar the picture is a little smaller than the screen; borderless or full screen
-uses all of it. `recording.size` can be `1440p` or `game` (as large as the window) instead.
+run the game itself at a higher resolution. In a window with a title bar the picture is a little smaller than the screen; borderless
+uses all of it. `recording.size` can be `1440p` or `game` (as large as the window) instead: close KerbApex and StintRadio, change it in
+`settings.json` (Logs tab, *Open data folder*), and start again.
 
-**Room:** about 90 GB an hour in 4K, 65 GB at `1440p`, 54 GB for a 1920x1080 window with `game`. When the drive has less room than an hour
-(`recording.minutes`) needs, the quality is lowered by itself, at most to 40 Mbit/s, and a note says so. A recording does not start without room for that, and stops while 10 GB is left (`recording.keep_free_gb`). A recording cut short by a crash still plays.
+**Room:** about 100 GB an hour in 4K (a 20-minute race is about 33 GB), 75 GB at `1440p`, 60 GB for a 1920x1080 window with `game`. When the drive has less room than an hour
+(`recording.minutes`) needs, the quality is lowered by itself, but never below 40 Mbit/s, and a note says so. A recording does not start without room for that, and stops while 10 GB is left (`recording.keep_free_gb`). A recording cut short by a crash still plays.
 When the drive of your folder drops out (a USB drive can), the recording goes to *Videos\KerbApex* instead, or goes on in a second file.
 
 **Moving to another drive:** put a folder in *When finished, move to*. Every finished recording then goes there while you are not driving;

@@ -30,7 +30,10 @@ First look: **Tools > Check my setup** in the panel, the dashboard at <http://12
 | You hear only the engineer, not the car | An older recording (27 December 2026 or before): `python -m stintradio record tracks hide FILE` hides the separate tracks from the player. |
 | **Frames lost** | Turn off the capture functions of AMD Software; set `recording.size` to `1440p` or `game`, or lower `recording.fps`. |
 | The recording stayed on the first drive | The other drive was full or did not answer (USB drives drop out). It is tried again after the next recording; `python -m stintradio record move` does it now. |
-| The drive is nearly full | A recording needs room for an hour (about 13.5 GB at 1920x1080) and stops while 10 GB is left. |
+| **"The picture quality is lowered"** | The drive has no room for an hour in full quality (about 100 GB in 4K). Delete old recordings, or set *When finished, move to* to another drive. |
+| The drive is nearly full | In the lowest quality an hour needs about 18 GB, and 10 GB always stays free. With less than that no recording starts, and a running one stops. |
+| Files are too big to keep or upload | Set `recording.size` to `1440p` (about 75 GB an hour) or `game` (as large as the game's window). |
+| The picture looks soft | Enlarging adds no detail. Run the game borderless at the screen's full size, or at a higher resolution if your graphics card can do it. |
 | *Upload to YouTube…* asks for a file | Press *Connect YouTube* first; [DriverDirector's README](../../DriverDirector/README.md#youtube) says how to get the file. |
 
 Settings changes apply after restart. To collect information for support, send `stintradio.log` and the output of

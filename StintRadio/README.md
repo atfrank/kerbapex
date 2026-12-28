@@ -22,7 +22,7 @@ Supported games: **RaceRoom Racing Experience** and **Le Mans Ultimate** (Window
 | **Setup experiments** | Change brake bias, ABS, TC or engine map; the engineer compares your laps before and after and tells you to keep or revert. Tell him about a wing or spring change and he measures that too. |
 | **Live dashboards** | A full dashboard for a second screen or the Steam overlay, and a read-only race page for a laptop or phone. The last data stays on screen after the race. |
 | **See-through overlay** | Map, delta, next turn, braking countdown and the corners to work on, over the game in any shape. |
-| **Recording and Studio** | Records your race while you drive (game, overlay, camera, separate sound tracks), and makes videos of RaceRoom replays. |
+| **Recording and Studio** | Records your race in 4K while you drive (game, overlay, camera, separate sound tracks), moves it to another drive afterwards, and makes videos of RaceRoom replays. |
 | **Voices** | Kokoro or Qwen (free, made on your PC), your ElevenLabs voice clone, or the plain Windows voice. |
 | **Hands-free** | Push-to-talk on a wheel button, or just say his name. |
 | **Recorded data** | Every value the game reports is saved locally (about 10 times a second) for later analysis. |

@@ -182,7 +182,7 @@ def panel() -> None:
     tools = p.tools_tab
 
     def recording() -> None:
-        status.update(state="recording", message="", seconds=754, bytes=int(4.1 * LC.GB), free_gb=171, lost={"lost": 0, "frames": 45240}, at=2)
+        status.update(state="recording", message="", seconds=754, bytes=int(17.6 * LC.GB), free_gb=128, lost={"lost": 0, "frames": 45240}, at=2)
     steps = [(6.0, lambda: None), *tab(0, "panel-control"), *tab(1, "panel-overlay"), *tab(2, "panel-settings"), *tab(3, "panel-tools-tips", tools.tips),
              *tab(3, "panel-tools-briefing", tools.briefing), *tab(3, "panel-tools-sims", tools.sims),
              *tab(3, "panel-tools-check", tools.check_setup), (4.0, lambda: shot("panel-tools-check")), *tab(4, "panel-studio"),
