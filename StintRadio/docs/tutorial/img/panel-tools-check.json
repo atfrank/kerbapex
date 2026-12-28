@@ -1,0 +1,174 @@
+{
+"w": 1352,
+"h": 1016,
+"parts": [
+{
+"kind": "Canvas",
+"text": "",
+"x": 11,
+"y": 45,
+"w": 1330,
+"h": 9
+},
+{
+"kind": "Frame",
+"text": "",
+"x": 27,
+"y": 64,
+"w": 1298,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "KERB",
+"x": 27,
+"y": 64,
+"w": 124,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "APEX",
+"x": 151,
+"y": 64,
+"w": 126,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "  StintRadio control panel",
+"x": 277,
+"y": 86,
+"w": 249,
+"h": 36
+},
+{
+"kind": "Label",
+"text": "v1.0.0rc3",
+"x": 1248,
+"y": 90,
+"w": 77,
+"h": 31
+},
+{
+"kind": "TNotebook",
+"text": "",
+"x": 25,
+"y": 143,
+"w": 1302,
+"h": 854
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 27,
+"y": 191,
+"w": 1298,
+"h": 804
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 41,
+"y": 205,
+"w": 1270,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Driving suggestions",
+"x": 41,
+"y": 205,
+"w": 197,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Session briefing",
+"x": 246,
+"y": 205,
+"w": 162,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Force-feedback advice",
+"x": 416,
+"y": 205,
+"w": 220,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Import Coach Dave laps",
+"x": 644,
+"y": 205,
+"w": 232,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Check my setup",
+"x": 884,
+"y": 205,
+"w": 161,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Supported sims",
+"x": 1053,
+"y": 205,
+"w": 161,
+"h": 42
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 41,
+"y": 255,
+"w": 1270,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Which program makes a sound? (2 min)",
+"x": 41,
+"y": 255,
+"w": 370,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Improvement plan",
+"x": 419,
+"y": 255,
+"w": 185,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Run one improvement round…",
+"x": 612,
+"y": 255,
+"w": 292,
+"h": 42
+},
+{
+"kind": "Label",
+"text": "Suggestions come from your recorded laps (brake bias, shift points, minimum speeds). The improvement round works on a copy of the code on its own branch and never touches the running app; nothing is merged without you.",
+"x": 43,
+"y": 305,
+"w": 1266,
+"h": 56
+},
+{
+"kind": "Text",
+"text": "",
+"x": 41,
+"y": 369,
+"w": 1270,
+"h": 614
+}
+]
+}

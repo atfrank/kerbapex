@@ -1,0 +1,454 @@
+{
+"w": 1352,
+"h": 1016,
+"parts": [
+{
+"kind": "Canvas",
+"text": "",
+"x": 11,
+"y": 45,
+"w": 1330,
+"h": 9
+},
+{
+"kind": "Frame",
+"text": "",
+"x": 27,
+"y": 64,
+"w": 1298,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "KERB",
+"x": 27,
+"y": 64,
+"w": 124,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "APEX",
+"x": 151,
+"y": 64,
+"w": 126,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "  StintRadio control panel",
+"x": 277,
+"y": 86,
+"w": 249,
+"h": 36
+},
+{
+"kind": "Label",
+"text": "v1.0.0rc3",
+"x": 1248,
+"y": 90,
+"w": 77,
+"h": 31
+},
+{
+"kind": "TNotebook",
+"text": "",
+"x": 25,
+"y": 143,
+"w": 1302,
+"h": 854
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 27,
+"y": 191,
+"w": 1298,
+"h": 804
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 41,
+"y": 203,
+"w": 1270,
+"h": 265
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 41,
+"y": 203,
+"w": 1270,
+"h": 42
+},
+{
+"kind": "Label",
+"text": "Record while you drive",
+"x": 41,
+"y": 205,
+"w": 269,
+"h": 38
+},
+{
+"kind": "TButton",
+"text": "Stop",
+"x": 1166,
+"y": 203,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Start recording",
+"x": 1002,
+"y": 203,
+"w": 156,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Set up again",
+"x": 849,
+"y": 203,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 41,
+"y": 253,
+"w": 1270,
+"h": 42
+},
+{
+"kind": "TLabel",
+"text": "By itself",
+"x": 41,
+"y": 258,
+"w": 71,
+"h": 32
+},
+{
+"kind": "TCombobox",
+"text": "PY_VAR40",
+"x": 118,
+"y": 258,
+"w": 151,
+"h": 31
+},
+{
+"kind": "TCheckbutton",
+"text": "Overlay",
+"x": 283,
+"y": 257,
+"w": 91,
+"h": 34
+},
+{
+"kind": "TCheckbutton",
+"text": "Microphone",
+"x": 388,
+"y": 257,
+"w": 131,
+"h": 34
+},
+{
+"kind": "TEntry",
+"text": "PY_VAR43",
+"x": 525,
+"y": 258,
+"w": 146,
+"h": 31
+},
+{
+"kind": "TButton",
+"text": "Folder…",
+"x": 1166,
+"y": 253,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Show recordings",
+"x": 988,
+"y": 253,
+"w": 170,
+"h": 42
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 41,
+"y": 301,
+"w": 1270,
+"h": 34
+},
+{
+"kind": "TCheckbutton",
+"text": "Camera",
+"x": 41,
+"y": 301,
+"w": 90,
+"h": 34
+},
+{
+"kind": "TEntry",
+"text": "PY_VAR45",
+"x": 137,
+"y": 302,
+"w": 146,
+"h": 31
+},
+{
+"kind": "TCombobox",
+"text": "PY_VAR46",
+"x": 297,
+"y": 302,
+"w": 141,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "width %",
+"x": 452,
+"y": 302,
+"w": 74,
+"h": 32
+},
+{
+"kind": "TEntry",
+"text": "PY_VAR47",
+"x": 532,
+"y": 302,
+"w": 56,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "from the side",
+"x": 602,
+"y": 302,
+"w": 119,
+"h": 32
+},
+{
+"kind": "TEntry",
+"text": "PY_VAR48",
+"x": 727,
+"y": 302,
+"w": 56,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "top/bottom",
+"x": 797,
+"y": 302,
+"w": 110,
+"h": 32
+},
+{
+"kind": "TEntry",
+"text": "PY_VAR49",
+"x": 913,
+"y": 302,
+"w": 56,
+"h": 31
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 41,
+"y": 341,
+"w": 1270,
+"h": 42
+},
+{
+"kind": "TLabel",
+"text": "Beside Microphone and Camera: a part of the device's name, or blank for the usual one.",
+"x": 41,
+"y": 346,
+"w": 760,
+"h": 32
+},
+{
+"kind": "TButton",
+"text": "YouTube: Your channel",
+"x": 1088,
+"y": 341,
+"w": 223,
+"h": 42
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 41,
+"y": 389,
+"w": 1270,
+"h": 42
+},
+{
+"kind": "TLabel",
+"text": "When finished, move to",
+"x": 41,
+"y": 394,
+"w": 210,
+"h": 32
+},
+{
+"kind": "TEntry",
+"text": "PY_VAR50",
+"x": 257,
+"y": 394,
+"w": 406,
+"h": 31
+},
+{
+"kind": "TButton",
+"text": "Choose…",
+"x": 677,
+"y": 389,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Upload to YouTube…",
+"x": 1101,
+"y": 389,
+"w": 210,
+"h": 42
+},
+{
+"kind": "Label",
+"text": "Waiting for a race. Ready.  Last: RaceRoom Racing Experience_2027.03.14-20.31.mp4 (21:27, the race is over).",
+"x": 41,
+"y": 437,
+"w": 1270,
+"h": 31
+},
+{
+"kind": "TSeparator",
+"text": "",
+"x": 41,
+"y": 478,
+"w": 1270,
+"h": 2
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 41,
+"y": 494,
+"w": 1270,
+"h": 42
+},
+{
+"kind": "Label",
+"text": "Make a video of a RaceRoom replay",
+"x": 41,
+"y": 496,
+"w": 416,
+"h": 38
+},
+{
+"kind": "TCheckbutton",
+"text": "Races only",
+"x": 1195,
+"y": 498,
+"w": 116,
+"h": 34
+},
+{
+"kind": "TButton",
+"text": "Refresh the list",
+"x": 1034,
+"y": 494,
+"w": 151,
+"h": 42
+},
+{
+"kind": "Treeview",
+"text": "",
+"x": 41,
+"y": 544,
+"w": 1270,
+"h": 202
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 41,
+"y": 754,
+"w": 1270,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Make the video",
+"x": 41,
+"y": 754,
+"w": 159,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Make the last 5 races",
+"x": 208,
+"y": 754,
+"w": 205,
+"h": 42
+},
+{
+"kind": "TCheckbutton",
+"text": "KerbApex overlay and engineer",
+"x": 421,
+"y": 758,
+"w": 297,
+"h": 34
+},
+{
+"kind": "TButton",
+"text": "Stop",
+"x": 730,
+"y": 754,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Upload as a private draft",
+"x": 883,
+"y": 754,
+"w": 240,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Show the video",
+"x": 1131,
+"y": 754,
+"w": 159,
+"h": 42
+},
+{
+"kind": "Label",
+"text": "6 replays.",
+"x": 43,
+"y": 802,
+"w": 1266,
+"h": 31
+},
+{
+"kind": "Text",
+"text": "",
+"x": 41,
+"y": 839,
+"w": 1270,
+"h": 144
+}
+]
+}

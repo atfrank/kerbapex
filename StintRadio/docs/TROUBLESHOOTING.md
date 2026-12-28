@@ -1,6 +1,6 @@
 # Troubleshooting
 
-First look: the dashboard at <http://127.0.0.1:6420/> and the log at `%APPDATA%\StintRadio\stintradio.log`.
+First look: **Tools > Check my setup** in the panel, the dashboard at <http://127.0.0.1:6420/> and the log at `%APPDATA%\StintRadio\stintradio.log`.
 
 | Symptom | Cause and fix |
 |---|---|
@@ -12,12 +12,26 @@ First look: the dashboard at <http://127.0.0.1:6420/> and the log at `%APPDATA%\
 | **No map and no engineer in one game** | Set Game to `auto` in the Settings tab; a fixed game ignores the other one. |
 | **A different voice** than your clone | The settings file was not read (look for "settings.json could not be read" in the log), so defaults were used. Fix the JSON, delete the `eleven_*` folders in `%APPDATA%\StintRadio\live_voice`, restart. |
 | **A computer voice** speaks | Only when `voice_engine` is `windows`. Set it to `elevenlabs` in `settings.json` and restart. |
-| Spoken questions do nothing | Turn on `live.ptt`; check the button name and the microphone (`live.ptt_mic`). Free-form answers need the Claude CLI signed in; otherwise built-in answers are used. |
+| Spoken questions do nothing | They need `ELEVENLABS_API_KEY` with every voice (it writes out what you said). Turn on `live.ptt`; check the button name and the microphone (`live.ptt_mic`). Free-form answers need the Claude CLI signed in; otherwise built-in answers are used. |
+| **Two overlays**, or two engineers talking | Control tab: **Clear stray overlays**, or **Reset everything** (not during a race). |
 | Laptop cannot open `/race` | `live.lan` must be true; allow StintRadio (Python) through the Windows Defender firewall on private networks; use the PC's address, not `127.0.0.1`. |
 | Dashboard says "last data" | The game is closed or paused; the page shows the final snapshot on purpose. |
 | Tyre wear looks inverted | The page shows percent **worn**. If a car reports wear the other way round, tell us the car. |
 | Stops mid-session / high CPU | Close other heavy tools; lower `live.record_hz` (default 10). |
 | Port 6420 in use | Another StintRadio is running (`sr quit`), or change `port` in `settings.json`. |
+
+## Recording
+
+| Symptom | Cause and fix |
+|---|---|
+| **No recording was made** | Before you drive, the line under the buttons must say **Ready**. *The game is minimised*: bring it back to the screen. *By itself* must be *Every race* or *Every session*, and is never started in the middle of a race. |
+| A changed setting is ignored | Switch *By itself* to Off, wait about ten seconds, and switch it on again. |
+| **Your voice is missing or very soft** | The wrong microphone, often the webcam's. Type a part of the headset's name beside *Microphone*. Loudness is `recording.mic_boost_db`. |
+| You hear only the engineer, not the car | An older recording (27 December 2026 or before): `python -m stintradio record tracks hide FILE` hides the separate tracks from the player. |
+| **Frames lost** | Turn off the capture functions of AMD Software; lower `recording.fps` or `recording.bitrate_mbps`. |
+| The recording stayed on the first drive | The other drive was full or did not answer (USB drives drop out). It is tried again after the next recording; `python -m stintradio record move` does it now. |
+| The drive is nearly full | A recording needs room for an hour (about 13.5 GB at 1920x1080) and stops while 10 GB is left. |
+| *Upload to YouTube…* asks for a file | Press *Connect YouTube* first; [DriverDirector's README](../../DriverDirector/README.md#youtube) says how to get the file. |
 
 Settings changes apply after restart. To collect information for support, send `stintradio.log` and the output of
 `sr health` (neither contains your ElevenLabs key).

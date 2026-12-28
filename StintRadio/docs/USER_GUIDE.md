@@ -1,52 +1,58 @@
-# StintRadio User Guide
+# KerbApex User Guide
+
+Prefer pictures? The [tutorial](tutorial/index.html) shows every screen with numbered explanations (open it in a browser).
 
 ## 0. The KerbApex control panel
 
 Double-click **Start KerbApex.bat** (or run `python -m stintradio gui`). One window to run everything:
 
-- **Control:** live status of StintRadio, the coach, the game, the overlay and the voice; Start and Stop for each, or
-  Start everything / Stop everything; Move / resize for the overlay; buttons for the dashboards and the laptop address.
+- **Control:** live status of StintRadio, the race engineer, the game, the overlay and the voice. **Start everything** / **Stop everything**;
+  Start and Stop for *StintRadio + engineer* and for the *Overlay*, with Move / resize. **Clear stray overlays** closes every overlay when more
+  than one is showing; **Reset everything** ends all copies and starts one of each (not during a race). **Main dashboard**, **Race page** and
+  **Copy laptop address** open the web pages.
 - **Overlay:** the look of the overlay window over the game, all remembered: shape (wide, square, tall, banner), size in pixels or
   bigger / smaller, which corner of the game window and how far in, dark or light, the KerbApex border, how solid it is, and which window
   (the see-through one or the browser one). A button unlocks it for dragging. The hotkeys still work and the tab follows them.
 - **Settings:** the common options (game, voice, style, how much the engineer says, countdown, coaching laps, reference,
-  push-to-talk, laptop page, recording). Save writes them; Save and restart coach applies them at once.
+  push-to-talk, hands-free, laptop page, session data). Save writes them; Save and restart coach applies them at once.
   When StintRadio is not running the panel edits the settings file directly.
-- **Tools:** driving suggestions (brake bias, shift points, minimum speeds), force-feedback advice, the Coach Dave lap import,
-  "Check my setup" (what is missing and how to fix it), a two-minute check of which program makes a sound, and the improvement
+- **Tools:** driving suggestions (brake bias, shift points, minimum speeds), the session briefing, force-feedback advice, the Coach Dave lap import,
+  "Check my setup" (what is missing and how to fix it), the supported sims, a two-minute check of which program makes a sound, and the improvement
   rounds (a headless Claude session on its own branch; nothing is merged without you).
+- **Studio:** record your race while you drive, upload it, and make videos of RaceRoom replays (sections 8 and 9).
 - **Logs:** `stintradio.log` and the sound-by-sound `audio.log`, refreshed as you watch.
 
 The panel can be closed at any time: it only talks to StintRadio and never stops it by itself.
 
 ## 1. First-time setup
 
-1. **Install** StintRadio and start it from the Start menu. A console window opens; leave it running. The dashboard
-   is at <http://127.0.0.1:6420/>.
+1. **Install** it as described in the [README](../../README.md#install), double-click **Start KerbApex.bat** and press **Start everything**.
+   No other window opens; the dashboard is at <http://127.0.0.1:6420/>. (`Start StintRadio.bat` runs only the engine, in a console window that
+   has to stay open.)
 2. **RaceRoom:** nothing to change. Its live data is always on.
    **Le Mans Ultimate:** in the game's settings turn **Enable Plugins** on, then restart the game once.
-3. **Voice (optional but recommended):**
-   - Set the environment variable `ELEVENLABS_API_KEY` to your ElevenLabs key (Windows: Settings > System > About >
+3. **Voice:** choose one in the Settings tab.
+   - `elevenlabs`, your own cloned voice: set the environment variable `ELEVENLABS_API_KEY` to your ElevenLabs key (Windows: Settings > System > About >
      Advanced system settings > Environment Variables). The key is read only from there; StintRadio never stores it.
    - Put your voice id in `%APPDATA%\StintRadio\settings.json` under `voice.elevenlabs_voice_id`, and set
      `live.voice_engine` to `elevenlabs`.
    - Or use Kokoro, free and made on your PC: run `python -m stintradio kokoro install` once (about 0.5 GB), then choose
      `kokoro` as the voice. `live.kokoro_voice` picks the speaker. Try one with
-     `python -m stintradio kokoro say "Box this lap." test.wav bm_george`. Push-to-talk still needs the ElevenLabs key.
+     `python -m stintradio kokoro say "Box this lap." test.wav bm_george`.
+   - **Asking questions aloud needs the ElevenLabs key with every voice**, because ElevenLabs writes out what you said.
    - Or `qwen`: Qwen3-TTS on your graphics card, in the voice of any short recording. There is no installer. In
      `<data folder>\qwen` it needs a Vulkan build of [qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp)
      (`build-vk\tts-server.exe`), its 1.7B base and tokenizer Q8 models (`models\`), and `voices\<name>.wav` with the words
      said in it as `<name>.txt`. Only use your own voice, a made-up one, or one whose owner agreed. It keeps about 3 GB of
      graphics memory while StintRadio runs. `python -m stintradio qwen status` lists what is missing; run
      `python -m stintradio qwen record` once while no game is being driven, so the common calls are made beforehand.
-   - Without a key the offline Windows voice is used when `voice_engine` is `windows`. If you chose `elevenlabs`
-     and it is unavailable, the engineer stays quiet rather than switching to a computer voice.
-4. **Your name:** set `live.driver_name`, or leave it blank to use the name from the game (RaceRoom).
+   - `windows`, the default: the plain offline Windows voice, nothing to set up. If you chose `elevenlabs` and it is unavailable, the engineer stays quiet rather than switching to a computer voice.
+4. **Names:** *Your name for the engineer* (`live.driver_name`; blank uses the name from the game, RaceRoom), and *The engineer's name*
+   (`live.engineer_name`), which you need for hands-free questions.
 
 ## 2. A session
 
-Start the game, go onto the track. When the game's data appears the coach status on the dashboard changes from
-*waiting* to *on*.
+Start the game, go onto the track. When the game's data appears *Race engineer* on the Control tab changes from *waiting* to *driving*.
 
 **References.** The engineer compares each corner with a reference lap:
 - in a race, the fastest lap anyone has set so far, once it is faster than your own reference (`live.reference: leader`);
@@ -55,6 +61,7 @@ Start the game, go onto the track. When the game's data appears the coach status
 The first laps on a new car and track have no reference. Drive a few clean laps; the engineer starts coaching when it has one.
 
 **What you hear** (only on straights, never close to a braking point):
+- At the start of a lap: one plan for it, with up to three things to try (`live.lap_plan`).
 - After a lap: the time, the gap, and the corner that cost the most with the reason.
 - For the first `live.coach_laps` laps (default 5): full coaching. After that it speaks when something is worth
   saying: a new best, a lap that changed by 0.4 s or more, a big loss, a habit that is still there.
@@ -96,16 +103,30 @@ together. He only knows what you tell him: the game does not show him the wing.
 
 ## 3. Asking questions
 
-Enable push-to-talk (`live.ptt: true`). Press the button (default right Ctrl, or a wheel button such as `joy1:5`), ask,
-press it again. Examples:
+Two ways. Both need the ElevenLabs key (it writes out what you said) and a microphone (`live.ptt_mic`, blank for the first one).
+
+- **Push-to-talk** (`live.ptt`): press the button once (right Ctrl, or a wheel button such as `joy1:5`), ask, and stop talking: it ends by itself.
+- **Hands-free** (`live.listen`, *Always listen for the engineer's name*): give him a name, then say "Hi Sam, how much fuel do I have left?" After
+  "Hi Sam" alone he says "Go ahead" and waits eight seconds. Wear a headset, so the microphone does not hear him.
+
+Fuel, position, gaps and laps to go are answered at once; other questions go through the Claude CLI and take some seconds. Examples:
 
 - "Do I need to pit?" / "What is my pit strategy?" — fuel and tyres to the flag, the window, a recommendation.
 - "Where am I losing time?" — the biggest corner losses.
 - "Compare my corner speeds and braking points with the leader": in a race, once the leader has done three clean laps and you have done
   one. The game shows no pedals of other cars, so it is worked out from their position and speed once a second: read it as "about".
-- "How are my tyres?" / "How much fuel?"
+- "How are my tyres?" / "How much fuel?" / "Do I have damage?"
+- "What lap times are the others doing?": last and best laps, and the fastest in each class.
+- "What's the weather doing?" (Le Mans Ultimate; RaceRoom gives no rain data.)
+- "Set the next stop to forty litres, mediums, all four" / "box on lap 32" / "read back the pit menu": he keeps the plan and reads it back. In
+  RaceRoom you set the pit menu yourself and he says what still differs. In Le Mans Ultimate he can set it (`live.pit_menu_write`, off by default).
+- "Check my tyres in three laps" / "tell me when it rains" / "tell me when the gap behind drops under a second": a job he does once (at most eight).
 - "Tell me when the tyres are up to temperature" / "... when they are at eighty-five degrees" — one call when all four are.
-- "Forget that" — removes a note the engineer keeps.
+- "Remember that I want no tyre talk before lap five" / "Forget that": notes he keeps, also after a restart.
+- "Update my setup" (Le Mans Ultimate): Claude proposes a few small changes from your run, written to a **new** setup file beside yours. It also
+  happens after practice and qualifying (`live.setup_after_runs`).
+- **Something he cannot do yet:** ask for it, and Claude builds it on a copy of the code while you drive. It goes in only when all tests pass, and
+  StintRadio restarts itself with it. It uses your Claude usage and needs the source download; `live.build_requests` turns it off.
 
 Answers are short, spoken, and use only measured data. Where something is unknown (rival pit stops, compound
 choices, pit-lane time loss), it says so.
@@ -123,9 +144,10 @@ choices, pit-lane time loss), it says so.
 
 - `http://127.0.0.1:6420/`: delta, speed and gear, pedals, the next braking point, corner notes, suggestions.
   In exclusive-fullscreen use the Steam overlay: Shift+Tab, web browser, enter the address, pin it.
-- The overlay over a windowed or borderless game: the control panel's Overlay Start, or `python -m stintradio overlay`. Tick
-  **See-through (native, new)** in the panel, or add `--engine native`, for a window with no background at all: only the map,
-  delta, sector chips and border are drawn, and the game shows everywhere else. The hotkeys and saved layout are the same.
+- The overlay over a windowed or borderless game: the control panel's Overlay Start, or `python -m stintradio overlay`. **See-through** in the
+  Overlay tab (`--engine native`) is a window with no background at all; **Browser window** is the older one.
+  Keys that work while the game has the focus, all with **Ctrl+Alt**: **O** move / resize, **S** next shape, **=** and **-** bigger and smaller,
+  **B** border, **M** KerbApex mark, **T** light or dark, **R** reset the layout, **Q** close.
   Before each corner it counts down to the reference lap's braking point ("TURN 5 · 120 m"), then shows "T5 BRAKE NOW". Say "hide
   the braking guide" or "show the braking guide", or set `live.brake_guide`. It needs a reference lap.
 - `http://<this PC's address>:6420/race`: a read-only race page for a laptop or phone (gaps, position, fuel, tyres,
@@ -136,16 +158,17 @@ choices, pit-lane time loss), it says so.
 ## 6. Your data
 
 Everything is stored in `%APPDATA%\StintRadio`: settings, saved laps, corner maps, session recordings (SQLite, kept
-60 days or 5 GB), cached voice clips, and a log. See [Privacy](PRIVACY.md).
+60 days or 5 GB), cached voice clips, and a log. **Open data folder** in the Logs tab shows it. To keep it somewhere else, put that folder's path in
+`%APPDATA%\StintRadio\data_dir.txt`, or in the environment variable `STINTRADIO_DATA`. See [Privacy](PRIVACY.md).
 
 ## 7. Command line and Claude plugin
 
-`sr` (in the install folder, `plugin\scripts\sr.py`) controls a running app: `health`, `on`, `off`, `state`, `tips`,
-`settings`, `import`, `replay`, `quit`. The Claude plugin adds a `radio` skill and read-only data tools; see the
+`sr` (in the install folder, `plugin\scripts\sr.py`) controls a running app: `health`, `start`, `on`, `off`, `state`, `tips`, `briefing`,
+`settings`, `import`, `replay`, `ffb`, `home`, `quit`. The Claude plugin adds a `radio` skill and read-only data tools; see the
 [technical reference](REFERENCE.md).
 
 
-## Recording while you drive
+## 8. Recording while you drive
 
 At the top of the **Studio** tab, KerbApex records your race as you drive it: the game, the overlay, your camera and the sound. It needs
 OBS Studio on this PC, a graphics card from AMD (it uses the card's own video encoder), and the game in windowed or borderless mode.
@@ -187,7 +210,7 @@ your own Google Cloud project (DriverDirector's README says how to get it). This
 A higher resolution than your screen's: AMD's Virtual Super Resolution lets the game run at one, and the recorder follows the game's
 window. It costs the game as much as a real screen of that size would.
 
-## Studio: videos of your races
+## 9. Studio: videos of your races
 
 The **Studio** tab lists your RaceRoom replays. Pick one and press **Make the video**: KerbApex restarts the game, plays the replay through
 twice (once for the cockpit picture, once for the other camera views shown in a box), records it through OBS and builds the finished video.

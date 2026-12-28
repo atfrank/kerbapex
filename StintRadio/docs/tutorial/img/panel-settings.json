@@ -1,0 +1,534 @@
+{
+"w": 1352,
+"h": 1016,
+"parts": [
+{
+"kind": "Canvas",
+"text": "",
+"x": 11,
+"y": 45,
+"w": 1330,
+"h": 9
+},
+{
+"kind": "Frame",
+"text": "",
+"x": 27,
+"y": 64,
+"w": 1298,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "KERB",
+"x": 27,
+"y": 64,
+"w": 124,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "APEX",
+"x": 151,
+"y": 64,
+"w": 126,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "  StintRadio control panel",
+"x": 277,
+"y": 86,
+"w": 249,
+"h": 36
+},
+{
+"kind": "Label",
+"text": "v1.0.0rc3",
+"x": 1248,
+"y": 90,
+"w": 77,
+"h": 31
+},
+{
+"kind": "TNotebook",
+"text": "",
+"x": 25,
+"y": 143,
+"w": 1302,
+"h": 854
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 27,
+"y": 191,
+"w": 1298,
+"h": 804
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 45,
+"y": 205,
+"w": 1262,
+"h": 566
+},
+{
+"kind": "TLabel",
+"text": "Game",
+"x": 45,
+"y": 210,
+"w": 55,
+"h": 32
+},
+{
+"kind": "TCombobox",
+"text": "PY_VAR3",
+"x": 419,
+"y": 210,
+"w": 161,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "Your name for the engineer",
+"x": 45,
+"y": 253,
+"w": 242,
+"h": 32
+},
+{
+"kind": "TEntry",
+"text": "PY_VAR4",
+"x": 419,
+"y": 253,
+"w": 166,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "The engineer's name",
+"x": 45,
+"y": 297,
+"w": 182,
+"h": 32
+},
+{
+"kind": "TEntry",
+"text": "PY_VAR5",
+"x": 419,
+"y": 297,
+"w": 166,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "Voice",
+"x": 45,
+"y": 341,
+"w": 52,
+"h": 32
+},
+{
+"kind": "TCombobox",
+"text": "PY_VAR6",
+"x": 419,
+"y": 341,
+"w": 161,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "Voice loudness (dB)",
+"x": 45,
+"y": 384,
+"w": 174,
+"h": 32
+},
+{
+"kind": "TEntry",
+"text": "PY_VAR7",
+"x": 419,
+"y": 384,
+"w": 166,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "Style",
+"x": 45,
+"y": 427,
+"w": 47,
+"h": 32
+},
+{
+"kind": "TCombobox",
+"text": "PY_VAR8",
+"x": 419,
+"y": 427,
+"w": 161,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "How much it says",
+"x": 45,
+"y": 471,
+"w": 155,
+"h": 32
+},
+{
+"kind": "TCombobox",
+"text": "PY_VAR9",
+"x": 419,
+"y": 471,
+"w": 161,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "Push-to-talk stops when you stop talking",
+"x": 45,
+"y": 515,
+"w": 362,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 419,
+"y": 514,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Lively engineer (varied lines)",
+"x": 45,
+"y": 559,
+"w": 249,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 419,
+"y": 558,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Braking countdown",
+"x": 45,
+"y": 602,
+"w": 174,
+"h": 32
+},
+{
+"kind": "TCombobox",
+"text": "PY_VAR12",
+"x": 419,
+"y": 602,
+"w": 161,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "Braking guide on the overlay",
+"x": 45,
+"y": 645,
+"w": 255,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 419,
+"y": 644,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Full coaching laps",
+"x": 45,
+"y": 689,
+"w": 159,
+"h": 32
+},
+{
+"kind": "TEntry",
+"text": "PY_VAR14",
+"x": 419,
+"y": 689,
+"w": 166,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "Briefing before a session",
+"x": 45,
+"y": 733,
+"w": 215,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 419,
+"y": 732,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Corner-guide laps",
+"x": 621,
+"y": 210,
+"w": 161,
+"h": 32
+},
+{
+"kind": "TEntry",
+"text": "PY_VAR16",
+"x": 958,
+"y": 210,
+"w": 166,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "Spoken braking calls",
+"x": 621,
+"y": 253,
+"w": 184,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 958,
+"y": 252,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Call turn numbers",
+"x": 621,
+"y": 297,
+"w": 158,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 958,
+"y": 296,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Call braking boards and landmarks",
+"x": 621,
+"y": 341,
+"w": 307,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 958,
+"y": 340,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Race reference",
+"x": 621,
+"y": 384,
+"w": 130,
+"h": 32
+},
+{
+"kind": "TCombobox",
+"text": "PY_VAR20",
+"x": 958,
+"y": 384,
+"w": 161,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "Team-radio sound",
+"x": 621,
+"y": 427,
+"w": 164,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 958,
+"y": 426,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Natural voice pacing",
+"x": 621,
+"y": 471,
+"w": 184,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 958,
+"y": 470,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Always listen for the engineer's name",
+"x": 621,
+"y": 515,
+"w": 325,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 958,
+"y": 514,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Push-to-talk questions",
+"x": 621,
+"y": 559,
+"w": 201,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 958,
+"y": 558,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Push-to-talk button",
+"x": 621,
+"y": 602,
+"w": 177,
+"h": 32
+},
+{
+"kind": "TEntry",
+"text": "PY_VAR25",
+"x": 958,
+"y": 602,
+"w": 166,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "Laptop race page (LAN)",
+"x": 621,
+"y": 645,
+"w": 210,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 958,
+"y": 644,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Record session data",
+"x": 621,
+"y": 689,
+"w": 177,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 958,
+"y": 688,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Force-feedback advice",
+"x": 621,
+"y": 733,
+"w": 200,
+"h": 32
+},
+{
+"kind": "TCheckbutton",
+"text": "",
+"x": 958,
+"y": 732,
+"w": 24,
+"h": 34
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 45,
+"y": 785,
+"w": 534,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Save",
+"x": 45,
+"y": 785,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Save and restart coach",
+"x": 198,
+"y": 785,
+"w": 220,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Revert",
+"x": 426,
+"y": 785,
+"w": 145,
+"h": 42
+},
+{
+"kind": "Label",
+"text": "Voice keys come from the ELEVENLABS_API_KEY environment variable, never from here. Changes apply when the coach starts.",
+"x": 45,
+"y": 837,
+"w": 696,
+"h": 56
+}
+]
+}

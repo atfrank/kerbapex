@@ -1,0 +1,358 @@
+{
+"w": 1352,
+"h": 1016,
+"parts": [
+{
+"kind": "Canvas",
+"text": "",
+"x": 11,
+"y": 45,
+"w": 1330,
+"h": 9
+},
+{
+"kind": "Frame",
+"text": "",
+"x": 27,
+"y": 64,
+"w": 1298,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "KERB",
+"x": 27,
+"y": 64,
+"w": 124,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "APEX",
+"x": 151,
+"y": 64,
+"w": 126,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "  StintRadio control panel",
+"x": 277,
+"y": 86,
+"w": 249,
+"h": 36
+},
+{
+"kind": "Label",
+"text": "v1.0.0rc3",
+"x": 1248,
+"y": 90,
+"w": 77,
+"h": 31
+},
+{
+"kind": "TNotebook",
+"text": "",
+"x": 25,
+"y": 143,
+"w": 1302,
+"h": 854
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 27,
+"y": 191,
+"w": 1298,
+"h": 804
+},
+{
+"kind": "TLabel",
+"text": "StintRadio",
+"x": 45,
+"y": 206,
+"w": 96,
+"h": 32
+},
+{
+"kind": "Label",
+"text": "●  running",
+"x": 251,
+"y": 205,
+"w": 104,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Race engineer",
+"x": 45,
+"y": 248,
+"w": 126,
+"h": 32
+},
+{
+"kind": "Label",
+"text": "●  driving",
+"x": 251,
+"y": 247,
+"w": 97,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Game",
+"x": 45,
+"y": 290,
+"w": 55,
+"h": 32
+},
+{
+"kind": "Label",
+"text": "●  RaceRoom is running",
+"x": 251,
+"y": 289,
+"w": 231,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Overlay",
+"x": 45,
+"y": 332,
+"w": 71,
+"h": 32
+},
+{
+"kind": "Label",
+"text": "●  running",
+"x": 251,
+"y": 331,
+"w": 104,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "Voice",
+"x": 45,
+"y": 374,
+"w": 52,
+"h": 32
+},
+{
+"kind": "Label",
+"text": "●  kokoro",
+"x": 251,
+"y": 373,
+"w": 96,
+"h": 34
+},
+{
+"kind": "TSeparator",
+"text": "",
+"x": 41,
+"y": 421,
+"w": 1270,
+"h": 2
+},
+{
+"kind": "TLabel",
+"text": "Everything",
+"x": 45,
+"y": 439,
+"w": 97,
+"h": 32
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 251,
+"y": 434,
+"w": 344,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Start everything",
+"x": 251,
+"y": 434,
+"w": 164,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Stop everything",
+"x": 423,
+"y": 434,
+"w": 164,
+"h": 42
+},
+{
+"kind": "TLabel",
+"text": "StintRadio + engineer",
+"x": 45,
+"y": 483,
+"w": 196,
+"h": 32
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 251,
+"y": 478,
+"w": 306,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Start",
+"x": 251,
+"y": 478,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Stop",
+"x": 404,
+"y": 478,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TLabel",
+"text": "Overlay",
+"x": 45,
+"y": 527,
+"w": 71,
+"h": 32
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 251,
+"y": 522,
+"w": 459,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Start",
+"x": 251,
+"y": 522,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Stop",
+"x": 404,
+"y": 522,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Move / resize",
+"x": 557,
+"y": 522,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TLabel",
+"text": "Housekeeping",
+"x": 45,
+"y": 571,
+"w": 129,
+"h": 32
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 251,
+"y": 566,
+"w": 377,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Clear stray overlays",
+"x": 251,
+"y": 566,
+"w": 192,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Reset everything",
+"x": 451,
+"y": 566,
+"w": 169,
+"h": 42
+},
+{
+"kind": "TSeparator",
+"text": "",
+"x": 41,
+"y": 619,
+"w": 1270,
+"h": 2
+},
+{
+"kind": "TLabel",
+"text": "Dashboards",
+"x": 45,
+"y": 637,
+"w": 108,
+"h": 32
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 251,
+"y": 632,
+"w": 541,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Main dashboard",
+"x": 251,
+"y": 632,
+"w": 167,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Race page",
+"x": 426,
+"y": 632,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Copy laptop address",
+"x": 579,
+"y": 632,
+"w": 205,
+"h": 42
+},
+{
+"kind": "Label",
+"text": "http://192.168.1.20:6420/race",
+"x": 251,
+"y": 675,
+"w": 242,
+"h": 31
+},
+{
+"kind": "Label",
+"text": "Overlay keys (work while the game has focus):  Ctrl+Alt+O move/resize   Ctrl+Alt+S shape   Ctrl+Alt+= / -  size\nCtrl+Alt+B border   Ctrl+Alt+M KerbApex mark   Ctrl+Alt+T theme   Ctrl+Alt+R reset   Ctrl+Alt+Q close.   The overlay needs RaceRoom in windowed or borderless mode.",
+"x": 45,
+"y": 720,
+"w": 880,
+"h": 81
+}
+]
+}
