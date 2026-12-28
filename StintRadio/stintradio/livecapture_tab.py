@@ -58,6 +58,13 @@ def youtube_button(state: Optional[dict]) -> str:
     return f"YouTube: {name[:24]}" if name else "Connect YouTube"
 
 
+def move_now_note(move_to: str) -> str:
+    """What the panel says when Move videos now is pressed, if the move cannot start. "" = it can."""
+    if not move_to.strip():
+        return "Choose a folder under 'When finished, move to' first."
+    return ""
+
+
 def changed(settings: dict, new: dict) -> dict:
     """All settings with these recording ones laid in; ValueError when one of them cannot be."""
     rec = RecordingSettings.model_validate({**(settings.get("recording") or {}), **new})
@@ -129,6 +136,7 @@ class RecordBox(ttk.Frame):
         label(after, "When finished, move to")
         field(after, "move_to", 40)
         ttk.Button(after, text="Choose…", command=self.choose_move).pack(side="left")
+        ttk.Button(after, text="Move videos now", command=self.move_now).pack(side="right", padx=8)
         self.b_upload = ttk.Button(after, text="Upload to YouTube…", command=self.upload)
         self.b_upload.pack(side="right")
         self.line = tk.Label(self, bg=CARD, fg=DIM, anchor="w", justify="left", wraplength=1000, font=("Segoe UI", 9))
@@ -181,6 +189,17 @@ class RecordBox(ttk.Frame):
         if d:
             self.v["move_to"].set(str(Path(d)))
             self.save()
+
+    def move_now(self) -> None:
+        """Move the finished recordings to the folder above now, instead of after the next one."""
+        if not self.save():
+            return
+        note = move_now_note(self.v["move_to"].get())
+        if note:
+            self.said = note
+            return
+        LC.move_soon()
+        self.said = "Moving the finished videos. Each is checked before its original is removed."
 
     # -- YouTube
     def _tool(self, *args: str) -> Optional[dict]:
