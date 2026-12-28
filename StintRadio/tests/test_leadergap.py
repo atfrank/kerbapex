@@ -97,7 +97,7 @@ def test_report_sectors_and_corners():
     assert "most lost in turn 2 (Hairpin) 1.00 s" in txt and "Ana Lead's fastest recorded lap" in txt
     assert "Quickest against the leader: turn 3" in txt and "turn 1" not in txt     # level corners are not named
     only_secs = G.report(_svc(_snap(FIELD)))
-    assert "Corner by corner is not known" in only_secs and "most lost in S2" in only_secs
+    assert "Corner by corner is not known from telemetry" in only_secs and "most lost in S2" in only_secs
     assert G.report(_svc()) == ""
     assert "Nothing to compare" in G.lookup(_svc())
 

@@ -161,8 +161,8 @@ def report(svc, top: int = TOP_CORNERS) -> str:
             c, x = gained[-1]
             out.append(f"Quickest against the leader: {_corner(c)} ({abs(x):.2f} s gained).")
     elif g:
-        out.append("Corner by corner is not known: the leader's lap has not been recorded (only in LMU races, with the "
-                   "race reference set to leader, once the leader completes a clean lap).")
+        out.append("Corner by corner is not known from telemetry: the leader's lap has not been recorded (only in LMU races, with the "
+                   "race reference set to leader, once the leader completes a clean lap); use LEADER'S CORNERS when it is given.")
     return " ".join(out)
 
 

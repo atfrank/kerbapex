@@ -61,6 +61,9 @@ SYSTEM = (
     "LEADER COMPARISON: when the driver asks where they lose time to the leader (sectors, corners), use the LEADER "
     "COMPARISON facts: name the sector that loses the most and by how much, then the corners that lose the most. If "
     "corner by corner is not known, say so in a few words.\n"
+    "LEADER'S CORNERS: for minimum corner speeds, braking points or time lost per corner against the leader, use these facts: "
+    "the two or three corners that lose the most, with the speed difference and earlier or later braking, always as 'about'. "
+    "Say so when the leader is in another class. If more clean laps are needed, say how many are in; never use build for it.\n"
     "BRAKING MARKS: when the driver asks where to brake for a corner, use the BRAKING MARKS facts if the corner is there, and say "
     "'about' for an estimated board; never name a board or landmark that is not in the facts. You already call these before the "
     "corners. To set a landmark the driver says 'turn three, brake at the bridge'; to undo it, 'forget the landmark at turn three'. "
@@ -72,6 +75,7 @@ SYSTEM = (
 )
 
 
+AGAINST_LEADER = re.compile(r"\b(leader|p1)\b", re.I)       # "give me my braking points against the leader" is a question, not a switch
 LEADER_Q = re.compile(r"\b(leader|leading|p1|sectors?|split|splits)\b", re.I)
 WEATHER_Q = re.compile(r"\b(weather|forecast|rain\w*|wet\w*|dry\w*|drying|cloud\w*|showers?|storm\w*|slicks?)\b", re.I)
 
@@ -144,12 +148,12 @@ def parse_command(text: str) -> Optional[str]:
     if not _CORNER.search(text) and not re.search(r"\bcoach|\bboards?\b|\blandmarks?\b|\bmarkers?\b", text, re.I):
         if BRAKES_OFF.search(text) and not re.search(r"\b(?:don'?t|do not|never)\s+(?:stop|mute|silence|drop|skip|cut|turn|switch|pause|quit|cancel)\b", text, re.I):
             return "brakes_off"
-        if BRAKES_ON.search(text):
+        if BRAKES_ON.search(text) and not AGAINST_LEADER.search(text):
             return "brakes_on"
     if not _CORNER.search(text):                       # "stop calling the braking points"; with a corner it is about that one's landmark
         if MARKS_OFF.search(text):
             return "marks_off"
-        if MARKS_ON.search(text):
+        if MARKS_ON.search(text) and not AGAINST_LEADER.search(text):
             return "marks_on"
     if TURNS_OFF.search(text):
         return "turns_off"
@@ -658,8 +662,13 @@ def leader_fact(svc, question: str) -> str:
         from .leadergap import report
         txt = report(svc)
     except (TypeError, ValueError, KeyError, AttributeError, IndexError, ZeroDivisionError):    # never let it stop an answer
-        return ""
-    return "\n" + txt if txt else ""
+        txt = ""
+    try:
+        from .leaderpace import report as corners_report
+        corners = corners_report(svc)
+    except Exception:                                   # never let it stop an answer
+        corners = ""
+    return "".join("\n" + t for t in (txt, corners) if t)
 
 
 def weather_fact(svc, question: str) -> str:
