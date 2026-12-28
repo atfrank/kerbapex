@@ -20,6 +20,7 @@ Double-click **Start KerbApex.bat** (or run `python -m stintradio gui`). One win
   "Check my setup" (what is missing and how to fix it), the supported sims, a two-minute check of which program makes a sound, and the improvement
   rounds (a headless Claude session on its own branch; nothing is merged without you).
 - **Studio:** record your race while you drive, upload it, and make videos of RaceRoom replays (sections 8 and 9).
+- **Improve:** self-improvement mode, what the engineer is trying and what he did (section 10).
 - **Logs:** `stintradio.log` and the sound-by-sound `audio.log`, refreshed as you watch.
 
 The panel can be closed at any time: it only talks to StintRadio and never stops it by itself.
@@ -224,3 +225,29 @@ A 16-minute race takes about 45 minutes, and **the PC must be left alone** while
 **Upload as a private draft** sends it to your YouTube channel (connected once in DriverDirector); you make it public yourself.
 **With the KerbApex overlay and the engineer in the video** (the tick box, on by default): KerbApex replays what it recorded while you drove that race, in step with the game's replay, so the video shows the overlay (track map, delta, next turn, the corners to work on) and you hear the engineer at the same moments as in the race. This needs the race to have been driven with KerbApex running (its recording is kept in `%APPDATA%\StintRadio\sessions`); a race without a recording is made without them, and the log says so. The box of other views carries neither. **Make the last 5 races** does the newest five in a row (about four hours). Set your name as the driver in DriverDirector's `raceroom.driver` setting so the video is about you. Studio needs OBS and ffmpeg and currently runs
 from the source download, not the installer.
+
+## 10. Self-improvement mode
+
+Off until you turn it on: the **Improve** tab, or "turn on self-improvement" on the radio. The engineer then looks at himself:
+
+1. **He writes down** what he said and when, how long each call waited, what you asked, and your laps.
+2. **He looks at it** after a session of five laps or more, once you have not been driving for a minute and a half. Claude reads the notes and
+   proposes one change, or none.
+3. **He tells you** what he is going to try, for example "I read you the gap four times a lap. Next time I'll give it to you about once a lap."
+4. **He tries it** for two sessions of the same kind (or one of 15 laps or more), races compared with races.
+5. **He keeps it or takes it back.** It stays only when the number it was about came down by a fifth or more, the calls did not go silent, and you did
+   not have to ask for them more often. "That was better" or "go back" decides it at once; so do the buttons on the tab.
+
+**Small changes** are how often he makes a call, how late it may be, how early the turn numbers come, how surely he must hear his name, and the
+style of his answers. They have fixed limits, and flags, penalties, fuel, traffic and pit calls can never be made quieter.
+
+**Changes of the code** go in without asking you: built on a copy, tested, merged into the code on your PC (never pushed anywhere), and live after the
+radio restarts itself. Taking one back undoes that merge and restarts again. This needs the source download and `live.build_requests`.
+
+**Limits:** nothing is reviewed, built, tested or restarted while you drive, and a build that is going on stops when you go on track. One change at a time,
+six reviews and one build a day. It cannot change its own limits, your settings, the recording, the pit menu or the force feedback.
+
+A race or two proves little: traffic and the track differ. Your own word counts for more than the number.
+
+"What are you trying?" gets you a spoken answer. Turning the mode off takes back what was only being tried; what was kept stays, until you press
+**Put everything it tuned back**. The notes are in `improve` in the data folder, the last 40 sessions.

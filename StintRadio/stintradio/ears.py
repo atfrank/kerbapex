@@ -137,6 +137,7 @@ class Ears:
         self.on_maybe, self.learned = on_maybe, learned
         self.talks: deque = deque(maxlen=8)          # (when, words) of the last talk, in memory only
         self.again = False
+        self.on_near: Optional[Callable[[], None]] = None        # the name was nearly heard
         self.ff, self.mic, self.name, self.on_wake, self.on_ask = ff, mic, name, on_wake, on_ask
         self.confidence, self.busy, self.source, self.popen = confidence, busy, source, popen
         self.proc: Optional[subprocess.Popen] = None
@@ -211,6 +212,8 @@ class Ears:
         if what in ("wake", "ask", "said", "near", "talk", "maybe"):  # that the name was heard and how surely, never the words: for tuning
             from .voice import play_log
             play_log(f"heard {what}" + (f" {rest} (needs {self.confidence:g})" if what == "near" else f" {rest}" if what == "talk" else ""))
+        if what == "near" and self.on_near is not None:
+            self.on_near()
         if what == "ready":
             self.ready, self.error = True, ""
         elif what == "error":

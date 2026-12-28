@@ -39,6 +39,7 @@ Generated from `stintradio/config.py` by `packaging/gen_settings_doc.py`. Settin
 | `ptt_max_s` | `12.0` | toggle mode stops by itself after this many seconds |
 | `ptt_beep` | `True` | a short tone when recording starts (high) and stops (low) |
 | `build_requests` | `True` | ask for something the engineer cannot do and it is built (sandboxed round), merged if its checks pass, and StintRadio restarts at once with it (wishes.py) |
+| `self_improve` | `False` | self-improvement mode: after a session the engineer looks at how he did (with Claude), tells you what he will try, tries it, and keeps it or takes it back (selfimprove.py); also changes of the code |
 | `setup_after_runs` | `True` | LMU: after practice or qualifying (or "update my setup" on the radio), a new setup file next to yours with a few changes from the run's data (setuplab.py); nothing is sent to the game |
 | `pit_menu_write` | `False` | LMU: a pit plan said on the radio is set in the game's pit menu (its REST API, the requests the game's own UI makes) and read back; off: the engineer only says the plan back |
 | `audio_out` | `""` | where the engineer is heard: part of a sound output's name ("G325"); blank = the Windows default |

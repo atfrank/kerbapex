@@ -244,6 +244,18 @@ python -m venv .venv
     ((728, 750, 566, 50), "Stop, upload, show.", "The upload is a private draft."),
     ((41, 802, 1270, 181), "Progress", "appears here."),
 ])),
+("improve", "Self-improvement mode", "<p>The <strong>Improve</strong> tab. Turn it on and the engineer looks at himself after each session of five laps or more: what he repeated, said too late, or could not answer. He tells you the one thing he will try, tries it, and keeps it only when it helped.</p>"
+ "<ol class=\"steps\"><li>Tick <strong>Self-improvement mode</strong>, or say \u201cturn on self-improvement\u201d.</li><li>Race, then leave the track for a minute and a half.</li><li>He says what he is going to try. Race again as usual.</li>"
+ "<li>Say \u201cthat was better\u201d or \u201cgo back\u201d. If you say nothing, the numbers of the next one or two sessions decide.</li></ol>" + shot("panel-improve", "The Improve tab while something is being tried", [
+    ("Self-improvement mode", "On or off.", "Turning it off takes back what was only being tried."),
+    ("On: trying something, 1 session so far", "What it is doing now.", ""),
+    ("Look at the last session now", "Look at once,", "without waiting for the next session."),
+    ("Keep this change .. Take it back", "Decide yourself", "about the change being tried."),
+    ("Put everything it tuned back\u2026", "Back to normal:", "every value it ever tuned. Changes of the code that were kept stay in."),
+    ((41, 505, 1270, 318), "What he found, what he is trying,", "and what became of the changes before it."),
+ ]) + "<p><strong>Small changes</strong>, such as how often he gives you the gap, are tuned within fixed limits. Flags, penalties, fuel, traffic and pit calls never get quieter.</p>"
+ "<p><strong>Changes of the code</strong> also go in without asking: built on a copy, tested, put in, and the radio restarts itself. If one does not help, it is taken out the same way.</p>"
+ + tip("Nothing is reviewed, built or restarted while you drive. It uses your Claude usage: at most six reviews and one build a day.")),
 ("logs", "The Logs tab", shot("panel-logs", "The Logs tab", [
     ((37, 204, 228, 38), "Which log:", "<code>stintradio.log</code> for errors, <code>audio.log</code> for every sound he made and when."),
     ("Refresh", "Refresh.", "It also follows along by itself."),
@@ -269,7 +281,7 @@ python -m venv .venv
  + "<p>Another sim can be added with one file: see <a href=\"../ADAPTERS.md\">sim adapters</a>.</p>"),
 ("privacy", "Your data", """<p>There is no account and no tracking. Laps, recordings and settings stay on your PC, in the folder that <em>Open data folder</em> shows. What leaves it:</p><ul>
 <li><strong>ElevenLabs:</strong> your spoken questions, and his sentences if you chose that voice.</li>
-<li><strong>Claude:</strong> questions with some facts of your session, the pictures of braking boards you asked for, setup data in Le Mans Ultimate, and features you asked to have built.</li>
+<li><strong>Claude:</strong> questions with some facts of your session, the pictures of braking boards you asked for, setup data in Le Mans Ultimate, and features you asked to have built. In self-improvement mode also what was said on the radio, without names, and your lap times.</li>
 <li><strong>YouTube:</strong> only the videos you upload.</li></ul><p>All details are on the <a href="../PRIVACY.md">privacy page</a>.</p>"""),
 ("help", "When something goes wrong", "<p>First press <strong>Tools &gt; Check my setup</strong>.</p>" + table(("What you see", "What to do"),
     ("<em>Race engineer</em> stays on <em>waiting</em>", "Go on track. In Le Mans Ultimate, check that Enable Plugins is on and the game was restarted."),

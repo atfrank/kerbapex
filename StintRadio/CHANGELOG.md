@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Self-improvement mode** (Improve tab, `live.self_improve`, off by default; `selfimprove.py`): after a session of five laps or more, once you are
+  not driving, the engineer reviews with Claude how he did, tells you the one thing he will try, tries it for one or two sessions of the same kind,
+  and keeps it only when its number clearly came down. "That was better" and "go back" decide it at once. Small things are tuned within fixed
+  limits; other changes are built in a sandbox, tested, merged on this PC and reverted if they do not help.
 - **Recordings in 4K** (`recording.size`: `4k`, `1440p` or `game`): the picture is enlarged with a sharp filter whatever the size of the game's
   window, the overlay is drawn at that size, and the picture quality is about 200 Mbit/s instead of 30 (`recording.bitrate_mbps` up to 400).
   About 100 GB an hour; with less room on the drive the quality is lowered by itself, and a note says so.

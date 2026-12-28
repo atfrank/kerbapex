@@ -22,7 +22,7 @@ PORT, HIDE = 6491, 0x08000000
 # parts of the panel worth showing: (left, top, width, height), 0 for all of it
 CROP = {"panel-control": (0, 0, 0, 822), "panel-overlay": (0, 0, 0, 706), "panel-settings": (0, 0, 0, 912), "panel-tools-tips": (0, 0, 0, 500),
         "panel-tools-briefing": (36, 366, 1280, 200), "panel-tools-check": (36, 366, 1280, 200), "panel-tools-sims": (36, 366, 1280, 500),
-        "panel-studio-recording": (0, 0, 0, 482), "panel-logs": (0, 0, 0, 580)}
+        "panel-studio-recording": (0, 0, 0, 482), "panel-logs": (0, 0, 0, 580), "panel-improve": (0, 0, 0, 830)}
 TMP = Path(tempfile.mkdtemp(prefix="kerbapex_tutorial_"))
 os.environ["STINTRADIO_DATA"] = str(TMP)                      # before anything is imported
 os.environ["APPDATA"] = str(TMP)
@@ -58,6 +58,17 @@ TIPS = {"lines": ["Brake bias: the fronts lock first in turns 1 and 8. Move it a
 BRIEF = {"track": "Monza Grand Prix", "car": "GT3 Alpha", "text": "Alex, twenty minutes here. The time to beat is a one forty-seven two. At turn four you tend to brake "
          "about ten metres early, so go a touch deeper. At turn eight, wait with the throttle until the car is straight.",
          "pointers": [{"name": "Turn 4", "habit": "braking early", "loss": 0.21, "laps": 14}, {"name": "Turn 8", "habit": "throttle too early, then lifting", "loss": 0.16, "laps": 14}]}
+
+
+DAY = 86400
+IMPROVE = {"on": True, "busy": "", "error": "", "can_build": True, "reviews_today": 1, "reviews_a_day": 6, "builds_today": 0, "builds_a_day": 1,
+           "trying": {"state": "trying", "trials": [{}], "label": "gap calls at least 90 seconds apart",
+                      "found": "The gap behind was called four times a lap, and nearly all of those were repeats.",
+                      "say": "I read you the gap four times a lap. Next time I'll give it to you about once a lap."},
+           "history": [{"at": 1805056260, "result": "kept", "label": "the same tyres call not again within 400 seconds",
+                        "why": "repeated tyres calls in ten laps: from 9.2 to 1.4"},
+                       {"at": 1805056260 - 2 * DAY, "result": "taken back", "label": "turn calls 2 seconds earlier",
+                        "why": "late turn calls in ten laps: from 3.1 to 2.9, not clearly better"}]}
 
 
 def driving() -> bool:
@@ -144,6 +155,8 @@ def panel() -> None:
             return TIPS
         if path.startswith("/api/briefing"):
             return BRIEF
+        if path == "/api/improve":
+            return IMPROVE
         got = real(self, method, path, body, timeout)
         if path == "/api/settings" and method == "GET" and got:
             got["live"].update(SHOWN)
@@ -186,7 +199,7 @@ def panel() -> None:
     steps = [(6.0, lambda: None), *tab(0, "panel-control"), *tab(1, "panel-overlay"), *tab(2, "panel-settings"), *tab(3, "panel-tools-tips", tools.tips),
              *tab(3, "panel-tools-briefing", tools.briefing), *tab(3, "panel-tools-sims", tools.sims),
              *tab(3, "panel-tools-check", tools.check_setup), (4.0, lambda: shot("panel-tools-check")), *tab(4, "panel-studio"),
-             *tab(4, "panel-studio-recording", recording), *tab(5, "panel-logs", lambda: p.log_choice.set("audio.log"))]
+             *tab(4, "panel-studio-recording", recording), *tab(5, "panel-improve", p.improve_tab._ask), *tab(6, "panel-logs", lambda: p.log_choice.set("audio.log"))]
 
     def step() -> None:
         if not steps or driving():

@@ -303,6 +303,38 @@ def create_app(s: Settings) -> FastAPI:
         s.save()
         return s.model_dump()
 
+    @app.get("/api/improve")
+    def improve_view():
+        """Self-improvement mode: whether it is on, what it is trying and what it did (selfimprove.py)."""
+        si = live["svc"]._improver() if live["svc"] is not None else None
+        return si.view() if si is not None else {"on": s.live.self_improve, "trying": None, "history": [], "not_started": True}
+
+    @app.post("/api/improve")
+    def improve_do(body: dict):
+        """{"do": "on" | "off" | "review" | "keep" | "undo" | "reset"}; only this PC may (see lan_guard)."""
+        do, svc = body.get("do"), live["svc"]
+        if do not in ("on", "off", "review", "keep", "undo", "reset"):
+            raise HTTPException(400, "do: on, off, review, keep, undo or reset")
+        if do in ("on", "off") and svc is None:
+            s.live.self_improve = do == "on"
+            s.save()
+            return {"said": f"Self-improvement is {do}.", **improve_view()}
+        si = svc._improver() if svc is not None else None
+        if si is None:
+            raise HTTPException(400, "start the race engineer first")
+        if do in ("on", "off"):
+            svc.set_self_improve(do == "on")
+            said = f"Self-improvement is {do}."
+        elif do == "review":
+            said = si.review_last()
+        elif do == "reset":
+            said = si.reset()
+        else:
+            ok = si.keep("you chose to keep it", tell=False) if do == "keep" else si.undo("you took it back", tell=False)
+            said = ("Kept." if do == "keep" else "Taken back." if si.st["exp"] is None else "It is being taken out, once you are not driving."
+                    ) if ok else "It is not trying anything that can be judged now."
+        return {"said": said, **si.view()}
+
     @app.get("/api/health")
     def health():
         return {"app": "StintRadio", "game_dir": find_game_dir(s.live.game_dir) or "",

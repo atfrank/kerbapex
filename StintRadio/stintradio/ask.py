@@ -552,6 +552,9 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
         question = strip_wake(question) or question
     if len(question.split()) < 2:
         return None
+    better = improve_answer(svc, question)               # first: "keep it", "go back" about what the engineer is trying
+    if better:
+        return Answer(better, question=question)
     logged = setup_change_answer(svc, question)
     if logged is not None:
         return logged
@@ -585,8 +588,26 @@ def handle(path: Path, svc, key: str, client, language: str = "", post=None, mod
         on_slow()
     from . import tools
     return answer(question, facts(svc) + start_fuel_fact(svc, question) + leader_fact(svc, question)
-                  + weather_fact(svc, question), client, model,
+                  + weather_fact(svc, question) + style_notes(svc), client, model,
                   lookup=None if native_tools else (lambda req: tools.run(svc, req)), native_tools=native_tools)
+
+
+def improve_answer(svc, question: str) -> Optional[str]:
+    """Self-improvement mode by radio (selfimprove.py): on, off, what it is trying, better, go back. None when it is about something else."""
+    try:
+        from . import selfimprove
+        return selfimprove.answer(svc, question)
+    except Exception:                                   # never let it stop an answer
+        return None
+
+
+def style_notes(svc) -> str:
+    """How this driver likes the answers, learned by self-improvement mode."""
+    try:
+        t = svc.tuning.notes()
+    except AttributeError:
+        return ""
+    return "\n" + t if isinstance(t, str) and t else ""
 
 
 def landmark_answer(svc, question: str) -> Optional[str]:
