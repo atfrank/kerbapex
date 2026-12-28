@@ -84,17 +84,17 @@
 },
 {
 "kind": "Label",
-"text": "After a session of five laps or more, once you are not driving, the engineer looks at how he did: what he repeated, said too late, or could not answer. He tells you what he is going to try, tries it for one or two sessions, and keeps it only when it helped. Small things are tuned at once; other changes are built into the code, tested and put in by themselves, with a restart of the radio.\nWhile it is on, what is said on the radio, your questions included, is written down on this PC and sent to Claude for the review. Names of other drivers are left out. It uses your Claude usage: at most six reviews and one build a day.",
+"text": "After a session of five laps or more, once you are not driving, the engineer looks at how he did: what he repeated, said too late, or could not answer. He tells you what he is going to try, tries it for one or two sessions, and keeps it only when it helped. Small things are tuned at once; other changes are built into the code, tested and put in by themselves, with a restart of the radio.\nWhile it is on, what is said on the radio, your questions included, is written down on this PC and sent to Claude for the review. Names of other drivers are left out. It uses your Claude usage: at most six reviews a day, each with at most one build.",
 "x": 45,
 "y": 283,
 "w": 1262,
-"h": 156
+"h": 181
 },
 {
 "kind": "TFrame",
 "text": "",
 "x": 45,
-"y": 451,
+"y": 476,
 "w": 1262,
 "h": 42
 },
@@ -102,7 +102,7 @@
 "kind": "TButton",
 "text": "Look at the last session now",
 "x": 45,
-"y": 451,
+"y": 476,
 "w": 266,
 "h": 42
 },
@@ -110,7 +110,7 @@
 "kind": "TButton",
 "text": "Keep this change",
 "x": 319,
-"y": 451,
+"y": 476,
 "w": 172,
 "h": 42
 },
@@ -118,7 +118,7 @@
 "kind": "TButton",
 "text": "Take it back",
 "x": 499,
-"y": 451,
+"y": 476,
 "w": 145,
 "h": 42
 },
@@ -126,7 +126,7 @@
 "kind": "TButton",
 "text": "Put everything it tuned back…",
 "x": 652,
-"y": 451,
+"y": 476,
 "w": 285,
 "h": 42
 },
@@ -134,9 +134,9 @@
 "kind": "Text",
 "text": "",
 "x": 41,
-"y": 505,
+"y": 530,
 "w": 1270,
-"h": 478
+"h": 453
 }
 ]
 }

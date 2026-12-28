@@ -132,7 +132,7 @@
 },
 {
 "kind": "TCombobox",
-"text": "PY_VAR40",
+"text": "PY_VAR42",
 "x": 118,
 "y": 258,
 "w": 151,
@@ -156,7 +156,7 @@
 },
 {
 "kind": "TEntry",
-"text": "PY_VAR43",
+"text": "PY_VAR45",
 "x": 525,
 "y": 258,
 "w": 146,
@@ -196,7 +196,7 @@
 },
 {
 "kind": "TEntry",
-"text": "PY_VAR45",
+"text": "PY_VAR47",
 "x": 137,
 "y": 302,
 "w": 146,
@@ -204,7 +204,7 @@
 },
 {
 "kind": "TCombobox",
-"text": "PY_VAR46",
+"text": "PY_VAR48",
 "x": 297,
 "y": 302,
 "w": 141,
@@ -220,7 +220,7 @@
 },
 {
 "kind": "TEntry",
-"text": "PY_VAR47",
+"text": "PY_VAR49",
 "x": 532,
 "y": 302,
 "w": 56,
@@ -236,7 +236,7 @@
 },
 {
 "kind": "TEntry",
-"text": "PY_VAR48",
+"text": "PY_VAR50",
 "x": 727,
 "y": 302,
 "w": 56,
@@ -252,7 +252,7 @@
 },
 {
 "kind": "TEntry",
-"text": "PY_VAR49",
+"text": "PY_VAR51",
 "x": 913,
 "y": 302,
 "w": 56,
@@ -300,7 +300,7 @@
 },
 {
 "kind": "TEntry",
-"text": "PY_VAR50",
+"text": "PY_VAR52",
 "x": 257,
 "y": 394,
 "w": 406,

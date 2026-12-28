@@ -140,7 +140,7 @@
 },
 {
 "kind": "TSpinbox",
-"text": "PY_VAR30",
+"text": "PY_VAR32",
 "x": 289,
 "y": 253,
 "w": 87,
@@ -156,7 +156,7 @@
 },
 {
 "kind": "TSpinbox",
-"text": "PY_VAR31",
+"text": "PY_VAR33",
 "x": 409,
 "y": 253,
 "w": 87,
@@ -204,7 +204,7 @@
 },
 {
 "kind": "TCombobox",
-"text": "PY_VAR34",
+"text": "PY_VAR36",
 "x": 289,
 "y": 294,
 "w": 161,
@@ -220,7 +220,7 @@
 },
 {
 "kind": "TSpinbox",
-"text": "PY_VAR32",
+"text": "PY_VAR34",
 "x": 503,
 "y": 295,
 "w": 77,
@@ -236,7 +236,7 @@
 },
 {
 "kind": "TSpinbox",
-"text": "PY_VAR33",
+"text": "PY_VAR35",
 "x": 698,
 "y": 295,
 "w": 77,
