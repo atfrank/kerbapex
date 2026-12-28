@@ -5,11 +5,10 @@ end and fronts only", "box on lap 32", "read back the pit menu".
 Recognised here, without Claude, so it is quick and always the same. The plan is kept on the service, read back on the
 radio and given to the engineer as a fact.
 
-Setting the game's own pit menu needs a writer that has been checked against the game (`MenuWriter`). None has been:
-Le Mans Ultimate's pit menu sits behind its REST API, whose request bodies were never verified (a guessed body once
-crashed the game), and RaceRoom's shared memory is read-only (its menu is changed by key presses, which the engineer
-must not send while the driver races). So no writer is used and nothing is sent to the game: the engineer says the plan
-back and asks the driver to set it on the menu. RaceRoom's memory does say which items of its pit menu are ticked
+In Le Mans Ultimate the engineer can set the game's own pit menu (`LmuMenuWriter`, setting `live.pit_menu_write`, off by default): only
+with the requests the game's own menu screens make, each entry as it was read with another choice from its own list, because a guessed
+body once crashed the game. RaceRoom's shared memory is read-only (its menu is changed by key presses, which the engineer must not send
+while the driver races), so there the engineer says the plan back and asks the driver to set it. RaceRoom's memory does say which items of its pit menu are ticked
 (fuel, front tyres, rear tyres: `pit_menu` in the snapshot, slots from RaceRoom's public shared-memory header), and that
 is read back against the plan, so the driver hears what still differs."""
 from __future__ import annotations

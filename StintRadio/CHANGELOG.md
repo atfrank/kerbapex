@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **A tutorial with pictures** (`docs/tutorial/index.html`): every screen of KerbApex with numbered explanations. All documentation was brought up to date.
 - **Recordings: you hear the car and yourself.** Windows' Media Player played the engineer's own track instead of the full mix, so the separate
   tracks are now hidden from players and YouTube (`mp4tracks.py`; `record tracks show FILE` brings them back). Your voice comes from the
   push-to-talk microphone instead of whatever Windows' default is, and is 12 dB louder (`recording.mic_boost_db`).

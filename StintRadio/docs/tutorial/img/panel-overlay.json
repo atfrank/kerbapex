@@ -1,0 +1,414 @@
+{
+"w": 1352,
+"h": 1016,
+"parts": [
+{
+"kind": "Canvas",
+"text": "",
+"x": 11,
+"y": 45,
+"w": 1330,
+"h": 9
+},
+{
+"kind": "Frame",
+"text": "",
+"x": 27,
+"y": 64,
+"w": 1298,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "KERB",
+"x": 27,
+"y": 64,
+"w": 124,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "APEX",
+"x": 151,
+"y": 64,
+"w": 126,
+"h": 71
+},
+{
+"kind": "Label",
+"text": "  StintRadio control panel",
+"x": 277,
+"y": 86,
+"w": 249,
+"h": 36
+},
+{
+"kind": "Label",
+"text": "v1.0.0rc3",
+"x": 1248,
+"y": 90,
+"w": 77,
+"h": 31
+},
+{
+"kind": "TNotebook",
+"text": "",
+"x": 25,
+"y": 143,
+"w": 1302,
+"h": 854
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 27,
+"y": 191,
+"w": 1298,
+"h": 804
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 45,
+"y": 205,
+"w": 1262,
+"h": 252
+},
+{
+"kind": "TLabel",
+"text": "Shape",
+"x": 45,
+"y": 210,
+"w": 58,
+"h": 32
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 289,
+"y": 205,
+"w": 612,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Wide",
+"x": 289,
+"y": 205,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Square",
+"x": 442,
+"y": 205,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Tall",
+"x": 595,
+"y": 205,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Banner",
+"x": 748,
+"y": 205,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TLabel",
+"text": "Size (pixels)",
+"x": 45,
+"y": 252,
+"w": 105,
+"h": 32
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 289,
+"y": 247,
+"w": 674,
+"h": 42
+},
+{
+"kind": "TSpinbox",
+"text": "PY_VAR30",
+"x": 289,
+"y": 253,
+"w": 87,
+"h": 29
+},
+{
+"kind": "TLabel",
+"text": "  x  ",
+"x": 376,
+"y": 252,
+"w": 33,
+"h": 32
+},
+{
+"kind": "TSpinbox",
+"text": "PY_VAR31",
+"x": 409,
+"y": 253,
+"w": 87,
+"h": 29
+},
+{
+"kind": "TButton",
+"text": "Apply",
+"x": 508,
+"y": 247,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Bigger",
+"x": 661,
+"y": 247,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Smaller",
+"x": 814,
+"y": 247,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TLabel",
+"text": "Place in the game window",
+"x": 45,
+"y": 294,
+"w": 230,
+"h": 32
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 289,
+"y": 289,
+"w": 651,
+"h": 42
+},
+{
+"kind": "TCombobox",
+"text": "PY_VAR34",
+"x": 289,
+"y": 294,
+"w": 161,
+"h": 31
+},
+{
+"kind": "TLabel",
+"text": "  side",
+"x": 450,
+"y": 294,
+"w": 49,
+"h": 32
+},
+{
+"kind": "TSpinbox",
+"text": "PY_VAR32",
+"x": 503,
+"y": 295,
+"w": 77,
+"h": 29
+},
+{
+"kind": "TLabel",
+"text": "top/bottom",
+"x": 584,
+"y": 294,
+"w": 110,
+"h": 32
+},
+{
+"kind": "TSpinbox",
+"text": "PY_VAR33",
+"x": 698,
+"y": 295,
+"w": 77,
+"h": 29
+},
+{
+"kind": "TButton",
+"text": "Apply",
+"x": 787,
+"y": 289,
+"w": 145,
+"h": 42
+},
+{
+"kind": "TLabel",
+"text": "Look",
+"x": 45,
+"y": 336,
+"w": 47,
+"h": 32
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 289,
+"y": 335,
+"w": 430,
+"h": 34
+},
+{
+"kind": "TRadiobutton",
+"text": "Dark",
+"x": 289,
+"y": 335,
+"w": 65,
+"h": 34
+},
+{
+"kind": "TRadiobutton",
+"text": "Light",
+"x": 366,
+"y": 335,
+"w": 68,
+"h": 34
+},
+{
+"kind": "TCheckbutton",
+"text": "KerbApex mark",
+"x": 458,
+"y": 335,
+"w": 158,
+"h": 34
+},
+{
+"kind": "TCheckbutton",
+"text": "Border",
+"x": 632,
+"y": 335,
+"w": 83,
+"h": 34
+},
+{
+"kind": "TLabel",
+"text": "How solid",
+"x": 45,
+"y": 378,
+"w": 91,
+"h": 32
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 289,
+"y": 378,
+"w": 405,
+"h": 32
+},
+{
+"kind": "TScale",
+"text": "",
+"x": 289,
+"y": 386,
+"w": 260,
+"h": 16
+},
+{
+"kind": "TLabel",
+"text": "   30 % to 100 %",
+"x": 549,
+"y": 378,
+"w": 145,
+"h": 32
+},
+{
+"kind": "TLabel",
+"text": "Window",
+"x": 45,
+"y": 420,
+"w": 77,
+"h": 32
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 289,
+"y": 419,
+"w": 312,
+"h": 34
+},
+{
+"kind": "TRadiobutton",
+"text": "See-through",
+"x": 289,
+"y": 419,
+"w": 134,
+"h": 34
+},
+{
+"kind": "TRadiobutton",
+"text": "Browser window",
+"x": 435,
+"y": 419,
+"w": 166,
+"h": 34
+},
+{
+"kind": "TFrame",
+"text": "",
+"x": 45,
+"y": 475,
+"w": 1262,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Reset the layout",
+"x": 45,
+"y": 475,
+"w": 164,
+"h": 42
+},
+{
+"kind": "TButton",
+"text": "Move / resize with the mouse",
+"x": 217,
+"y": 475,
+"w": 279,
+"h": 42
+},
+{
+"kind": "Label",
+"text": "Start the overlay in the Control tab; changes here show on it within a second. The window choice applies when it is started.",
+"x": 45,
+"y": 523,
+"w": 1262,
+"h": 31
+},
+{
+"kind": "Label",
+"text": "Keys that work while the game has the focus:\n   Ctrl+Alt+O  move / resize        Ctrl+Alt+S  next shape        Ctrl+Alt+=  /  -  bigger / smaller\n   Ctrl+Alt+B  border        Ctrl+Alt+T  light / dark        Ctrl+Alt+R  reset the layout        Ctrl+Alt+Q  close the overlay",
+"x": 45,
+"y": 568,
+"w": 1262,
+"h": 81
+},
+{
+"kind": "Label",
+"text": "The overlay needs RaceRoom in windowed or borderless mode: no window can be drawn over exclusive fullscreen.",
+"x": 45,
+"y": 653,
+"w": 1262,
+"h": 31
+}
+]
+}

@@ -1,10 +1,11 @@
 # DriverDirector
 
-Driver-focused automated replay director for Le Mans Ultimate, modelled on LMU Director:
-camera direction, OBS recording, browser-source overlays, PiP battle/incident inlays, and AI
-commentary in one app.
+Automated replay director for Le Mans Ultimate and RaceRoom Racing Experience: it plays a replay, cuts the cameras, records through OBS and builds
+the finished video. For Le Mans Ultimate it is modelled on LMU Director: camera direction, browser-source overlays, PiP battle/incident inlays and AI
+commentary, run from the control panel below. RaceRoom videos are made by command or from KerbApex's **Studio** tab, see
+[RaceRoom](#raceroom).
 
-## Pipeline
+## Pipeline (Le Mans Ultimate)
 
 1. **Scan** – capture telemetry (rF2 shared-memory plugin) while the replay plays; saved as JSONL.
 2. **Detect** – battles, overtakes, incidents (spin/contact), penalties, pit stops, each scored.
@@ -12,7 +13,7 @@ commentary in one app.
    during action, start/finish coverage) plus up to N PiP inlays for *other* drivers' action.
 4. **Record** – OBS records a main pass, then one clip per inlay (overlay in `pip` mode).
 5. **Commentary** – scenes built from the plan, Claude writes lines (validated: word budget, no
-   invented numbers, retry), edge-tts voices them, one timed track.
+   invented numbers, retry), Chatterbox (or Edge) voices them, one timed track.
 6. **Compose** – ffmpeg overlays the clips as timed PiP boxes and mixes ducked commentary.
 
 ## Run
@@ -25,8 +26,25 @@ commentary in one app.
 
 Control panel: http://127.0.0.1:6410/ · OBS Browser Source: `http://127.0.0.1:6410/overlay`
 (1920x1080). Themes: copy `driverdirector/web/overlay/themes/default` to
-`%APPDATA%\DriverDirector\themes\<name>` and edit `style.css`. Needs `ANTHROPIC_API_KEY`
-for commentary and ffmpeg on PATH. Tests: `.venv\Scripts\python -m pytest`.
+`%APPDATA%\DriverDirector\themes\<name>` and edit `style.css`. Needs ffmpeg on PATH, and for commentary a signed-in Claude CLI
+(`commentary.backend` `cli`, the default; `api` uses `ANTHROPIC_API_KEY` instead). Tests: `.venv\Scripts\python -m pytest`.
+
+## RaceRoom
+
+```
+.venv\Scripts\python -m driverdirector raceroom list                      # the replays, newest first
+.venv\Scripts\python -m driverdirector raceroom make "NAME" [--minutes M]  # play, record and build the video
+.venv\Scripts\python -m driverdirector raceroom draft VIDEO "NAME"         # upload it as a private YouTube draft
+```
+
+The game is restarted and plays the replay twice, for the main picture and for the box with the other cameras; leave the PC alone meanwhile. Cameras are
+changed with the replay's own keys, and the leaderboard comes from the game's data. Settings are under `raceroom`; set `raceroom.driver` to your
+name in the game. With KerbApex, `python -m stintradio studio make "NAME"` adds the overlay and the engineer you had in that race.
+
+## Madden (condensed games)
+
+`.venv\Scripts\python -m driverdirector madden` turns a Game Bar recording of a Madden game into a video of every snap, without menus, huddles
+and loading, and can upload it as a private draft. The cuts are found from the picture (`madden.py`).
 
 ## Game control (REST API, port 6397)
 
@@ -75,7 +93,7 @@ no invented numbers), then voiced. The voice engine is **Chatterbox**, the same 
 Director uses: DriverDirector reuses LMU Director's installed runtime (`%LOCALAPPDATA%\LMUTools\LMUDirector\Runtime`
 and its `Voices` folder), so there is nothing extra to download. Pick the voice in the panel (e.g.
 `british-female-normal` on every line, or `british-female` to match normal/excited/overexcited to the
-moment). Edge (online, instant) is the fallback. Chatterbox runs on the CPU here, about 4x slower than
+moment). Edge (online, instant) is the fallback; `commentary.tts_engine` can also be `fish` or `elevenlabs` (cloud, your own key). Chatterbox runs on the CPU here, about 4x slower than
 real time, in a separate process that exits afterwards.
 Log the CLI in once: `claude.exe auth login --claudeai` (the desktop app's copy lives under
 `%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming\Claude\claude-code\<version>\`).
@@ -156,7 +174,7 @@ of the 10,000 free daily units, a change to an existing video 50; the quota rese
 
 ## Claude Code plugin
 
-`claude-plugin/` is a Claude Code plugin that sets up and runs the whole process by conversation. It has three skills
+`claude-plugin/` is a Claude Code plugin that sets up and runs the whole process by conversation. It has six skills
 and a standard-library helper (`scripts/dd.py`) that talks to the running app, so nothing extra is installed:
 
 - `/driverdirector:setup` checks the app, LMU, OBS, ffmpeg, the voice runtime, the music model and the Claude CLI, and
@@ -166,6 +184,8 @@ and a standard-library helper (`scripts/dd.py`) that talks to the running app, s
   starts on its own.
 - `/driverdirector:publish` connects YouTube, drafts the title, description and chapters, and uploads only after you
   confirm the channel, title and visibility.
+- `/driverdirector:raceroom` lists RaceRoom replays and makes a video of one.
+- `/driverdirector:claude-login` checks that the Claude CLI that writes the commentary is signed in.
 - `/driverdirector:manage` follows or cancels a job, changes settings, finishes a recording that stopped early, and
   prepares the music.
 
@@ -190,10 +210,7 @@ Never send guessed request bodies to that API: a malformed one crashed the game 
 
 ## Known limits
 
-- The game's own replay controls/toolbar stay in the footage (the API can't hide them); switch off
-  Standings, Car HUD and Track Map in the game toolbar so they don't clash with our overlay.
 - Gaps on the overlay are estimates (+-0.3 s) interpolated from sector crossing times.
 - Voicing a whole race on the CPU takes a while (about 4x real time: ~30 lines is roughly 15 minutes).
 - OBS-live compositing (boxes shown by OBS during the main pass, no video re-encode) is experimental
   and untested on a real OBS.
-- Only a 60 s slice with one incident box has been run end to end so far.

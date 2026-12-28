@@ -12,6 +12,8 @@ powershell -File packaging\build.ps1
 dashboards and overlay) sharing one set of libraries, both windowless and with the KerbApex icon. It zips that to
 `release\KerbApex-<version>-win64.zip` and, if Inno Setup 6 is installed, builds `release\KerbApex-Setup-<version>.exe` from
 `packaging/installer.iss`. `python packaging/check_panel.py` presses every button of the panel against a throwaway copy first.
+`python packaging/tutorial_shots.py` takes the pictures of the tutorial again (`docs/tutorial`) from the real app with made-up data, and
+`python packaging/make_tutorial.py` builds its page; run both when a screen changes, not while you drive.
 The shortcut and icon: `packaging/make_icon.py`, `packaging/make_shortcut.ps1`.
 
 Version: `stintradio/__init__.py` (also `pyproject.toml` and `plugin/.claude-plugin/plugin.json`). Add a `CHANGELOG.md` entry.
