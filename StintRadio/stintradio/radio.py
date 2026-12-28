@@ -23,6 +23,25 @@ RADIO = ("highpass=f=320,lowpass=f=3300,acompressor=threshold=-22dB:ratio=5:atta
          "loudnorm=I=-12:TP=-0.8:LRA=5,volume=4dB,alimiter=limit=0.93:level=false")
 
 
+_ONES = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen "
+         "eighteen nineteen").split()
+_TENS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
+PLACE = re.compile(r"(?:\b[Pp]osition )?\bP(\d{1,2})\b")
+
+
+def number_words(n: int) -> str:
+    """1 to 99 as a person says it: sixteen, twenty-six."""
+    if n < 20:
+        return _ONES[n]
+    t, o = divmod(n, 10)
+    return _TENS[t] + ("" if o == 0 else "-" + _ONES[o])
+
+
+def speakable(text: str) -> str:
+    """What the voice says. The text on screen keeps 'P18'; spoken, a place is 'position eighteen', never 'one point eight'."""
+    return PLACE.sub(lambda m: "position " + number_words(int(m.group(1))), text)
+
+
 def radio_dir() -> Path:
     return data_dir() / "live_voice" / "radio"
 
@@ -262,6 +281,7 @@ class Radio:
 
     def make(self, text: str, mood: str = "") -> Optional[Path]:
         """The radio clip for `text` (made now, or from the cache). None if no voice could make it."""
+        text = speakable(text)
         out = self.path_for(text, mood)
         if out.is_file():
             return out
