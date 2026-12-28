@@ -28,7 +28,7 @@ First look: **Tools > Check my setup** in the panel, the dashboard at <http://12
 | A changed setting is ignored | Switch *By itself* to Off, wait about ten seconds, and switch it on again. |
 | **Your voice is missing or very soft** | The wrong microphone, often the webcam's. Type a part of the headset's name beside *Microphone*. Loudness is `recording.mic_boost_db`. |
 | You hear only the engineer, not the car | An older recording (27 December 2026 or before): `python -m stintradio record tracks hide FILE` hides the separate tracks from the player. |
-| **Frames lost** | Turn off the capture functions of AMD Software; lower `recording.fps` or `recording.bitrate_mbps`. |
+| **Frames lost** | Turn off the capture functions of AMD Software; set `recording.size` to `1440p` or `game`, or lower `recording.fps`. |
 | The recording stayed on the first drive | The other drive was full or did not answer (USB drives drop out). It is tried again after the next recording; `python -m stintradio record move` does it now. |
 | The drive is nearly full | A recording needs room for an hour (about 13.5 GB at 1920x1080) and stops while 10 GB is left. |
 | *Upload to YouTube…* asks for a file | Press *Connect YouTube* first; [DriverDirector's README](../../DriverDirector/README.md#youtube) says how to get the file. |

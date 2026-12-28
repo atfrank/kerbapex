@@ -132,7 +132,9 @@ class RecordingSettings(BaseModel):
     auto: str = "off"                  # start and stop by itself: off | race (races only) | session (practice and qualifying too)
     fps: int = Field(60, ge=24, le=120)            # frames a second; more than your screen shows only costs work
     encoder: Literal["hevc", "av1", "h264"] = "hevc"        # the graphics card's own encoder: hevc | av1 | h264
-    bitrate_mbps: int = Field(0, ge=0, le=200)     # picture quality in Mbit/s; 0 = chosen from the size of the game's window
+    size: Literal["4k", "1440p", "game"] = "4k"             # the picture is enlarged to this when the game's window is smaller, because YouTube
+                                       # gives a larger video a much better picture; game = as large as the window
+    bitrate_mbps: int = Field(0, ge=0, le=400)     # picture quality in Mbit/s; 0 = by itself: 200 for 4K, less when the drive has less room
     overlay: bool = True               # the KerbApex overlay in the picture, where it is on your screen
     mic: bool = False                  # your microphone, on a track of its own
     mic_device: str = ""               # part of its name ("Headset"); blank = the one of push-to-talk (live.ptt_mic), or else the Windows default

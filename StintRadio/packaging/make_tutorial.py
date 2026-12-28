@@ -225,8 +225,8 @@ python -m venv .venv
     ("YouTube: Your channel .. Upload to YouTube…", "YouTube.", "Connect your channel once, on Google's own page. <em>Upload</em> shows the title first and sends a <strong>private</strong> draft. You make it public yourself."),
     ("Waiting for a race. Ready.", "What it is doing now.", "It has to say <em>Ready</em> before you drive."),
 ]) + "<p>While it records, the same line shows the time, the size, the room left and lost frames:</p>" + shot("panel-studio-recording", "The Studio tab while recording", [
-    ((37, 436, 535, 34), "Lost frames", "should stay near zero. It turns yellow when there are too many: lower <code>recording.fps</code> or <code>recording.bitrate_mbps</code>, and turn off recording in AMD Software."),
-]) + tip("Room: about 13.5 GB an hour at 1920x1080. The file also holds the game, your microphone and the engineer as separate, hidden sound tracks for an editor: <code>python -m stintradio record tracks show FILE</code>.")),
+    ((37, 436, 535, 34), "Lost frames", "should stay near zero. It turns yellow when there are too many: set <code>recording.size</code> to <code>1440p</code> or <code>game</code>, and turn off recording in AMD Software."),
+]) + tip("The recording is 4K, whatever the size of the game's window. Room: about 90 GB an hour; with less room on the drive the quality is lowered by itself. The file also holds the game, your microphone and the engineer as separate, hidden sound tracks for an editor: <code>python -m stintradio record tracks show FILE</code>.")),
 ("studio", "Make a video of a replay", "<p>The bottom half of the <strong>Studio</strong> tab turns a RaceRoom replay into a finished video, with several cameras, a title and a leaderboard. It needs OBS and ffmpeg.</p>" + shot("panel-studio", "The replay part of the Studio tab", [
     ("Refresh the list .. Races only", "Refresh the list", "to load your replays. RaceRoom does not have to run."),
     ((41, 544, 1270, 202), "Pick a replay.", "You see the length, your place and the car."),

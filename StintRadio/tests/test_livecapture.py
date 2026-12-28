@@ -50,6 +50,9 @@ class Client:
         assert (source, name) not in self.filters
         self.filters[source, name] = {"kind": kind, **settings}
 
+    def remove_source_filter(self, source, name):
+        del self.filters[source, name]
+
     def set_source_filter_settings(self, source, name, settings, overlay):
         self.filters[source, name].update(settings)
 
@@ -66,9 +69,31 @@ def build(cfg, engineer=True, geom=GEOM, client=None):
 # ---- worked out beforehand -------------------------------------------------------------------------------------------
 
 def test_bitrate_and_room_follow_the_picture():
-    assert RS.auto_bitrate(1920, 1080, 60) == 30 and RS.auto_bitrate(3440, 1440, 60) == 50
+    assert RS.auto_bitrate(1920, 1080, 60) == 120 and RS.auto_bitrate(3840, 2160, 60) == 200
     assert RS.bitrate(RecordingSettings(bitrate_mbps=80), 1920, 1080) == 80
-    assert 22 < LC.gb_needed(RecordingSettings(), 1920, 1080) < 24                    # 60 minutes and the 10 GB that stay free
+    assert 93 < LC.gb_needed(RecordingSettings(), 3840, 2160) < 95                     # 60 minutes and the 10 GB that stay free
+
+
+def test_the_picture_is_enlarged_and_never_made_smaller():
+    assert RS.picture(RecordingSettings(), 1920, 1080) == (3840, 2160)
+    assert RS.picture(RecordingSettings(), 1896, 1024) == (3840, 2072)                # the shape of the window is kept, no bars
+    assert RS.picture(RecordingSettings(), 3440, 1440) == (3840, 1604)
+    assert RS.picture(RecordingSettings(), 5120, 1440) == (5120, 1440)
+    assert RS.picture(RecordingSettings(size="1440p"), 1920, 1080) == (2560, 1440)
+    assert RS.picture(RecordingSettings(size="game"), 1898, 1026) == (1896, 1024)
+
+
+def test_the_slower_preset_is_only_used_where_the_card_keeps_up():
+    assert RS.encoder_settings(RecordingSettings(), 1920, 1080)["preset"] == "quality"
+    assert RS.encoder_settings(RecordingSettings(), 3840, 2160)["preset"] == "balanced"
+
+
+def test_a_full_drive_lowers_the_quality_before_it_stops_the_recording():
+    cfg = RecordingSettings()
+    assert LC.fitted(cfg, 3840, 2160, 300) == 200 and LC.fitted(cfg, 3840, 2160, 60) == 110
+    assert LC.gb_needed(cfg.model_copy(update={"bitrate_mbps": 110}), 3840, 2160) <= 60
+    assert LC.fitted(cfg, 3840, 2160, 5) == LC.LEAST_MBPS
+    assert LC.fitted(RecordingSettings(bitrate_mbps=300), 3840, 2160, 60) == 300      # your own number is never changed
 
 
 def test_the_overlay_sits_where_it_does_on_the_screen():
@@ -146,9 +171,24 @@ def test_it_starts_hidden_and_apart_from_your_own_obs():
 def test_nothing_is_opened_that_was_not_asked_for():
     c, notes = build(RecordingSettings())
     assert set(c.inputs) == {"Game", "Overlay", "Game sound", "Engineer"} and not notes
-    assert c.video == (60, 1, 1920, 1080, 1920, 1080)
+    assert c.video == (60, 1, 3840, 2160, 3840, 2160)
     assert c.inputs["Game"]["kind"] == "game_capture" and c.inputs["Game"]["window"].endswith(":RRRE64.exe")
     assert c.inputs["Overlay"]["url"].endswith("/overlay_native")
+
+
+def test_everything_in_the_picture_grows_with_it():
+    small, _ = build(RecordingSettings(size="game", camera=False))
+    big, _ = build(RecordingSettings())
+    assert small.video[1:4] == (1, 1920, 1080) and ("Game", "Enlarge") not in small.filters
+    assert big.filters["Game", "Enlarge"] == {"kind": "scale_filter", "resolution": "3840x2160", "sampling": "lanczos"}
+    a, b = small.places["Overlay"], big.places["Overlay"]
+    assert (b["positionX"], b["positionY"]) == (2 * a["positionX"], 2 * a["positionY"])
+    for side, scale in (("width", "scaleX"), ("height", "scaleY")):
+        assert abs(big.inputs["Overlay"][side] * b[scale] - 2 * small.inputs["Overlay"][side]) < 2
+        assert abs(b["scaleX"] - b["scaleY"]) < 1e-9
+    assert LC.camera_box(RecordingSettings(camera_corner="top-left"), 3840, 2160, 2.0)["positionX"] == 48
+    build(RecordingSettings(size="game"), client=big)
+    assert ("Game", "Enlarge") not in big.filters
 
 
 def test_every_sound_has_its_own_track_and_all_are_on_the_first():
@@ -164,10 +204,10 @@ def test_without_the_engineers_window_the_first_track_is_all_the_pcs_sound():
 def test_your_voice_is_made_louder_and_its_peaks_are_held():
     c, notes = build(RecordingSettings(mic=True))
     assert c.filters["Microphone", "Louder"] == {"kind": "gain_filter", "db": 12.0}
-    assert list(c.filters) == [("Microphone", "Louder"), ("Microphone", "Peaks")] and not notes
+    assert [f for s, f in c.filters if s == "Microphone"] == ["Louder", "Peaks"] and not notes
     build(RecordingSettings(mic=True, mic_boost_db=6), client=c)
-    assert c.filters["Microphone", "Louder"]["db"] == 6.0 and len(c.filters) == 2
-    assert not build(RecordingSettings())[0].filters
+    assert c.filters["Microphone", "Louder"]["db"] == 6.0 and len(c.filters) == 3
+    assert not [s for s, f in build(RecordingSettings())[0].filters if s == "Microphone"]
 
 
 def test_a_voice_that_cannot_be_made_louder_does_not_cost_the_recording(monkeypatch):
@@ -223,7 +263,7 @@ class FakeObs:
 
     def alive(self): return self.up
     def has_picture(self): return self.picture
-    def launch(self, *a): self.up = True; self.log.append("launch")
+    def launch(self, cfg, *a): self.up, self.rate = True, cfg.bitrate_mbps; self.log.append("launch")
     def build(self, *a): self.log.append("build"); return []
     def start(self, name, where): self.log.append("start " + name)
     def stop(self): self.log.append("stop"); return "D:/Clips/a.mp4"
@@ -290,6 +330,23 @@ def test_stop_ends_this_race_only_and_it_is_not_started_again(monkeypatch, tmp_p
     r = recorder(monkeypatch, tmp_path, FakeGame(MENU, MENU, RACE), on_sleep=lambda n: n in (5, 30) and LC.request_stop())
     r.watch()
     assert r.obs.log.count("start RaceRoom Racing Experience") == 1 and r.last["why"] == "stopped"
+
+
+def test_less_room_after_a_race_starts_obs_anew_with_a_quality_that_fits(monkeypatch, tmp_path):
+    room = {"gb": 500}
+    r = recorder(monkeypatch, tmp_path, FakeGame(MENU), free=lambda d: room["gb"] * LC.GB,
+                 on_sleep=lambda n: room.update(gb=60) if n == 5 else n == 12 and LC.request_stop())
+    r.watch()
+    assert r.obs.log == ["launch", "build", "close", "launch", "build", "close"] and r.obs.rate == 110
+    assert any("lowered to 110" in n for n in r.notes)
+
+
+def test_another_window_size_does_not_restart_obs(monkeypatch, tmp_path):
+    r = recorder(monkeypatch, tmp_path, FakeGame(MENU))
+    r.ready()
+    monkeypatch.setattr(r.game, "window", lambda: {**WIN, "client": (0, 0, 1896, 1024)})
+    r.ready()
+    assert r.obs.log == ["launch", "build", "build"]
 
 
 @pytest.mark.parametrize("free, why", [(3, "Not enough room"), (None, "nearly full")])
