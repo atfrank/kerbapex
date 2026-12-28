@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Recordings in 4K** (`recording.size`: `4k`, `1440p` or `game`): the picture is enlarged with a sharp filter whatever the size of the game's
+  window, the overlay is drawn at that size, and the picture quality is about 200 Mbit/s instead of 30 (`recording.bitrate_mbps` up to 400).
+  About 100 GB an hour; with less room on the drive the quality is lowered by itself, and a note says so.
 - **A tutorial with pictures** (`docs/tutorial/index.html`): every screen of KerbApex with numbered explanations. All documentation was brought up to date.
 - **Recordings: you hear the car and yourself.** Windows' Media Player played the engineer's own track instead of the full mix, so the separate
   tracks are now hidden from players and YouTube (`mp4tracks.py`; `record tracks show FILE` brings them back). Your voice comes from the

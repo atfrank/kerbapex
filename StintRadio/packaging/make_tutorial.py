@@ -221,12 +221,20 @@ python -m venv .venv
     ((280, 254, 395, 40), "Overlay and microphone.", "Type a part of the microphone's name in the box; blank takes the push-to-talk one. If your voice is missing, this is where to look."),
     ((37, 296, 936, 44), "Camera:", "its name, the corner, its width and the distance to the edges."),
     ("Show recordings .. Folder…", "Your recordings,", "newest first, and the folder they go to."),
-    ((37, 387, 789, 48), "Move when finished.", "Record to a fast inner drive and let KerbApex move the file to a big one. The original goes only when the copy is proven the same."),
+    ((37, 387, 789, 48), "Move when finished.", "Record to a fast inner drive and let KerbApex move every recording to a big one while you are not driving. The original goes only when the copy is proven the same."),
     ("YouTube: Your channel .. Upload to YouTube…", "YouTube.", "Connect your channel once, on Google's own page. <em>Upload</em> shows the title first and sends a <strong>private</strong> draft. You make it public yourself."),
     ("Waiting for a race. Ready.", "What it is doing now.", "It has to say <em>Ready</em> before you drive."),
 ]) + "<p>While it records, the same line shows the time, the size, the room left and lost frames:</p>" + shot("panel-studio-recording", "The Studio tab while recording", [
-    ((37, 436, 535, 34), "Lost frames", "should stay near zero. It turns yellow when there are too many: set <code>recording.size</code> to <code>1440p</code> or <code>game</code>, and turn off recording in AMD Software."),
-]) + tip("The recording is 4K, whatever the size of the game's window. Room: about 90 GB an hour; with less room on the drive the quality is lowered by itself. The file also holds the game, your microphone and the engineer as separate, hidden sound tracks for an editor: <code>python -m stintradio record tracks show FILE</code>.")),
+    ((37, 436, 546, 34), "Lost frames", "should stay near zero. It turns yellow when there are too many: set <code>recording.size</code> to <code>1440p</code> or <code>game</code>, and turn off recording in AMD Software."),
+]) + "<h3>Picture quality and room</h3><p>Recordings are 4K, whatever the size of the game's window: the picture is enlarged and the overlay is drawn at that size. YouTube shows a 4K video much better than a small one.</p>"
+ + table(("<code>recording.size</code>", "Picture", "Room for an hour", "A 20-minute race"),
+    ("<code>4k</code>", "3840 wide (the normal choice)", "about 100 GB", "about 33 GB"),
+    ("<code>1440p</code>", "2560 wide", "about 75 GB", "about 25 GB"),
+    ("<code>game</code>", "as large as the game's window", "about 60 GB at 1920x1080", "about 20 GB"),
+ ) + "<p>To change it, close KerbApex and StintRadio, open <code>settings.json</code> in the data folder (Logs tab, <em>Open data folder</em>), change <code>size</code> under <code>recording</code>, and start again.</p>"
+ "<p><strong>Little room?</strong> The quality is lowered by itself so that an hour still fits, and the green line says so. Let finished recordings move to a bigger drive, and delete them once they are uploaded.</p>"
+ "<p><strong>Want more detail?</strong> Enlarging adds none. Run the game borderless at the screen's full size, or at a higher resolution if your graphics card can do it, and try that in practice first.</p>"
+ + tip("The file also holds the game, your microphone and the engineer as separate, hidden sound tracks for an editor: <code>python -m stintradio record tracks show FILE</code>.")),
 ("studio", "Make a video of a replay", "<p>The bottom half of the <strong>Studio</strong> tab turns a RaceRoom replay into a finished video, with several cameras, a title and a leaderboard. It needs OBS and ffmpeg.</p>" + shot("panel-studio", "The replay part of the Studio tab", [
     ("Refresh the list .. Races only", "Refresh the list", "to load your replays. RaceRoom does not have to run."),
     ((41, 544, 1270, 202), "Pick a replay.", "You see the length, your place and the car."),
