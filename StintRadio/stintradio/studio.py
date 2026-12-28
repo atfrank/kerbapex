@@ -33,6 +33,26 @@ VIDEO_PORT = 6421
 _ROW = re.compile(r"^(?P<name>.+?)\s{2,}(?P<session>Race|Qualifying|Practice|Warm-?up|\S+)\s+(?P<minutes>[\d.]+) min\s+(?P<place>P\d+|-)\s+(?P<car>.+?)\s*$")
 
 
+def upload_log(video: str) -> Path:
+    """The log of uploads (Logs tab), with a line that this one begins."""
+    p = data_dir() / "uploads.log"
+    keep_line(p, f"--- {Path(video).name}")
+    return p
+
+
+def keep_line(path: Path, line: str) -> None:
+    """One line with the time. Best effort; the file is cut back when it grows past 500 kB."""
+    if not line:
+        return
+    try:
+        if path.exists() and path.stat().st_size > 500_000:
+            path.write_text("".join(path.read_text(encoding="utf-8", errors="replace").splitlines(True)[-1000:]), encoding="utf-8")
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}\n")
+    except OSError:
+        pass
+
+
 # ---- DriverDirector's command line -----------------------------------------------------------------------------------
 def available() -> bool:
     """DriverDirector can be run from this install (from source, or installed next to it); a packaged KerbApex does not carry its

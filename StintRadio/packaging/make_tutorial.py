@@ -257,7 +257,7 @@ python -m venv .venv
  "<p><strong>Changes of the code</strong> also go in without asking: built on a copy, tested, put in, and the radio restarts itself. If one does not help, it is taken out the same way.</p>"
  + tip("Nothing is reviewed, built or restarted while you drive. It uses your Claude usage: at most six reviews and one build a day.")),
 ("logs", "The Logs tab", shot("panel-logs", "The Logs tab", [
-    ((37, 204, 228, 38), "Which log:", "<code>stintradio.log</code> for errors, <code>audio.log</code> for every sound he made and when."),
+    ((37, 204, 228, 38), "Which log:", "<code>stintradio.log</code> for errors, <code>audio.log</code> for every sound he made and when, <code>uploads.log</code> for YouTube uploads and why one failed."),
     ("Refresh", "Refresh.", "It also follows along by itself."),
     ("Open data folder", "Open data folder:", "settings, laps, recorded sessions and voices."),
 ])),

@@ -79,6 +79,23 @@ def _request(method: str, url: str, headers: dict | None = None, body: bytes | N
         conn.close()
 
 
+LIMITS = {b"uploadLimitExceeded": "your channel has reached YouTube's limit on how many videos it may upload for now. The video is fine. Try again in "
+                                  "a few hours, or tomorrow; a verified phone number (youtube.com/verify) can raise the limit",
+          b"quotaExceeded": "YouTube's daily upload quota is used up; try again tomorrow"}
+
+
+def _refused(status: int, raw: bytes) -> YouTubeError:
+    """What YouTube's answer to an upload means, in one line."""
+    for reason, text in LIMITS.items():
+        if reason in raw:
+            return YouTubeError(text)
+    try:
+        message = " ".join(str(json.loads(raw)["error"]["message"]).split())
+    except (ValueError, KeyError, TypeError):
+        message = ""
+    return YouTubeError(f"{status}: {message or raw[:400].decode('utf-8', 'replace')}")
+
+
 def _json(method: str, url: str, headers=None, body: dict | None = None, form: dict | None = None):
     h = dict(headers or {})
     data = None
@@ -313,7 +330,7 @@ def upload(cfg: YouTubeSettings, path: str, title: str, description: str, privac
              "X-Upload-Content-Length": str(size), "X-Upload-Content-Type": ctype}
         st, hd, raw = _request("POST", f"{UPLOAD}?uploadType=resumable&part=snippet,status", h, json.dumps(m).encode())
         if st >= 400:
-            raise YouTubeError(f"{st}: {raw[:400].decode('utf-8', 'replace')}")
+            raise _refused(st, raw)
         if "location" not in hd:
             raise YouTubeError("YouTube did not return an upload address")
         return hd["location"]
@@ -349,8 +366,10 @@ def upload(cfg: YouTubeSettings, path: str, title: str, description: str, privac
                 sent = int(rng.split("-")[1]) + 1 if "-" in rng else 0
                 progress(sent, size)
                 continue
+            if st in (400, 401, 403) and any(r in raw for r in LIMITS):
+                raise _refused(st, raw)
             if st in (401, 403) and b"quota" in raw.lower():
-                raise YouTubeError("YouTube's daily upload quota is used up; try again tomorrow")
+                raise YouTubeError(LIMITS[b"quotaExceeded"])
             if st >= 500 or st == 599 or st == 401:
                 failures += 1
                 if failures > 8:
@@ -367,4 +386,4 @@ def upload(cfg: YouTubeSettings, path: str, title: str, description: str, privac
                     rng = hd2.get("range", "")
                     sent = int(rng.split("-")[1]) + 1 if "-" in rng else 0
                 continue
-            raise YouTubeError(f"{st}: {raw[:400].decode('utf-8', 'replace')}")
+            raise _refused(st, raw)

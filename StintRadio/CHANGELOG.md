@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- YouTube uploads: when the channel has reached YouTube's upload limit, KerbApex says so in plain words, the reason stays under the buttons, and
+  every upload is written to `uploads.log` (Logs tab).
 - **Self-improvement mode** (Improve tab, `live.self_improve`, off by default; `selfimprove.py`): after a session of five laps or more, once you are
   not driving, the engineer reviews with Claude how he did, tells you the one thing he will try, tries it for one or two sessions of the same kind,
   and keeps it only when its number clearly came down. "That was better" and "go back" decide it at once. Small things are tuned within fixed

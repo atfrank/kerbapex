@@ -382,7 +382,7 @@ class Panel(tk.Tk):
         top = ttk.Frame(f, style="Card.TFrame")
         top.pack(fill="x", padx=14, pady=(12, 4))
         self.log_choice = tk.StringVar(value="stintradio.log")
-        box = ttk.Combobox(top, textvariable=self.log_choice, values=["stintradio.log", "audio.log"], state="readonly", width=20)
+        box = ttk.Combobox(top, textvariable=self.log_choice, values=["stintradio.log", "audio.log", "uploads.log"], state="readonly", width=20)
         box.pack(side="left")
         ttk.Button(top, text="Refresh", command=self._refresh_logs).pack(side="left", padx=8)
         ttk.Button(top, text="Open data folder", command=lambda: os.startfile(str(data_dir())) if sys.platform == "win32" else None).pack(side="left")
