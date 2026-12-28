@@ -14,7 +14,7 @@ ABOUT = ("After a session of five laps or more, once you are not driving, the en
          "answer. He tells you what he is going to try, tries it for one or two sessions, and keeps it only when it helped. Small things "
          "are tuned at once; other changes are built into the code, tested and put in by themselves, with a restart of the radio.\n"
          "While it is on, what is said on the radio, your questions included, is written down on this PC and sent to Claude for the review. "
-         "Names of other drivers are left out. It uses your Claude usage: at most six reviews and one build a day.")
+         "Names of other drivers are left out. It uses your Claude usage: at most six reviews a day, each with at most one build.")
 
 
 def state_line(v: Optional[dict]) -> tuple:
@@ -53,7 +53,7 @@ def report(v: Optional[dict]) -> str:
     elif not e:
         out.append("Nothing yet. Turn it on and drive a session of at least five laps.")
     if "reviews_today" in v:
-        out += ["", f"Today: {v['reviews_today']} of {v['reviews_a_day']} reviews, {v['builds_today']} of {v['builds_a_day']} builds."
+        out += ["", f"Today: {v['reviews_today']} of {v['reviews_a_day']} reviews, {v['builds_today']} builds."
                 + ("" if v.get("can_build") else " Changes of the code need the source download and Build requests on.")]
     return "\n".join(out)
 

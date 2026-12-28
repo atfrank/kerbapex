@@ -268,8 +268,8 @@ def test_a_code_change_is_built_tried_and_reverted(tmp_path):
     si.built({**b.rows[1], "result": "taken out"})
     assert si.st["exp"] is None and si.st["history"][-1]["result"] == "taken back"
     c.reply = CODE
-    drive(si, clock)                                                              # one build a day
-    assert len(b.rows) == 2 and "not possible now" in c.prompts[-1]
+    drive(si, clock)                                                              # another one the same day: builds have no daily limit
+    assert len(b.rows) == 3 and "not possible now" not in c.prompts[-1] and si.st["exp"]["state"] == "building"
 
 
 def test_a_build_that_failed_or_was_lost_frees_the_mode(tmp_path):

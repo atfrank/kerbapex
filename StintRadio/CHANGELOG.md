@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Self-improvement mode: no daily limit on builds any more. It still tries one change at a time and reviews at most six sessions a day.
 - YouTube uploads: when the channel has reached YouTube's upload limit, KerbApex says so in plain words, the reason stays under the buttons, and
   every upload is written to `uploads.log` (Logs tab).
 - **Self-improvement mode** (Improve tab, `live.self_improve`, off by default; `selfimprove.py`): after a session of five laps or more, once you are

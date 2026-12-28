@@ -27,7 +27,6 @@ from .tuning import KINDS, KNOBS, NOTE_LEN, Tuning, label as say_label, valid
 MIN_LAPS = 5               # a session shorter than this says too little
 IDLE_S = 90.0              # not driving for this long: the session is over (a pause menu is not)
 REVIEWS_A_DAY = 6
-BUILDS_A_DAY = 1
 TRIAL_SESSIONS = 2         # sessions of the same kind a change is judged on ...
 TRIAL_LAPS = 15            # ... or one with this many laps
 BETTER = 0.8               # the number must come down to this part of what it was
@@ -198,7 +197,7 @@ class SelfImprove:
             return {"on": self.on(), "busy": self.busy, "error": self.error, "trying": dict(e) if e else None,
                     "history": self.st["history"][::-1][:20], "in_use": self.tuning.copy(),
                     "reviews_today": self._today("reviews"), "reviews_a_day": REVIEWS_A_DAY,
-                    "builds_today": self._today("builds"), "builds_a_day": BUILDS_A_DAY, "can_build": self.builder() is not None}
+                    "builds_today": self._today("builds"), "can_build": self.builder() is not None}
 
     def status(self) -> str:
         """One spoken line."""
@@ -274,7 +273,7 @@ class SelfImprove:
 
     def _review(self, events: list, m: dict) -> None:
         b = self.builder()
-        can = b is not None and not b.busy() and self._today("builds") < BUILDS_A_DAY
+        can = b is not None and not b.busy()
         knobs = "\n".join(f"- {k}{' (per kind)' if v[0] else ''}: {v[1]}..{v[2]}, {v[3]}" for k, v in KNOBS.items())
         hist = [{k: h.get(k) for k in ("label", "change", "metric", "result", "why")} for h in self.st["history"][-12:]]
         prompt = PROMPT.format(

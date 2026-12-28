@@ -61,7 +61,7 @@ BRIEF = {"track": "Monza Grand Prix", "car": "GT3 Alpha", "text": "Alex, twenty 
 
 
 DAY = 86400
-IMPROVE = {"on": True, "busy": "", "error": "", "can_build": True, "reviews_today": 1, "reviews_a_day": 6, "builds_today": 0, "builds_a_day": 1,
+IMPROVE = {"on": True, "busy": "", "error": "", "can_build": True, "reviews_today": 1, "reviews_a_day": 6, "builds_today": 0, 
            "trying": {"state": "trying", "trials": [{}], "label": "gap calls at least 90 seconds apart",
                       "found": "The gap behind was called four times a lap, and nearly all of those were repeats.",
                       "say": "I read you the gap four times a lap. Next time I'll give it to you about once a lap."},
