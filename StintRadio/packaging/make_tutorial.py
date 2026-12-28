@@ -255,7 +255,7 @@ python -m venv .venv
     ((41, 505, 1270, 318), "What he found, what he is trying,", "and what became of the changes before it."),
  ]) + "<p><strong>Small changes</strong>, such as how often he gives you the gap, are tuned within fixed limits. Flags, penalties, fuel, traffic and pit calls never get quieter.</p>"
  "<p><strong>Changes of the code</strong> also go in without asking: built on a copy, tested, put in, and the radio restarts itself. If one does not help, it is taken out the same way.</p>"
- + tip("Nothing is reviewed, built or restarted while you drive. It uses your Claude usage: at most six reviews and one build a day.")),
+ + tip("Nothing is reviewed, built or restarted while you drive. It uses your Claude usage: at most six reviews a day, each with at most one build.")),
 ("logs", "The Logs tab", shot("panel-logs", "The Logs tab", [
     ((37, 204, 228, 38), "Which log:", "<code>stintradio.log</code> for errors, <code>audio.log</code> for every sound he made and when, <code>uploads.log</code> for YouTube uploads and why one failed."),
     ("Refresh", "Refresh.", "It also follows along by itself."),

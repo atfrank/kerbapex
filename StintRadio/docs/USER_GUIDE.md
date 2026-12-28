@@ -245,7 +245,7 @@ style of his answers. They have fixed limits, and flags, penalties, fuel, traffi
 radio restarts itself. Taking one back undoes that merge and restarts again. This needs the source download and `live.build_requests`.
 
 **Limits:** nothing is reviewed, built, tested or restarted while you drive, and a build that is going on stops when you go on track. One change at a time,
-six reviews and one build a day. It cannot change its own limits, your settings, the recording, the pit menu or the force feedback.
+six reviews a day, each with at most one build. It cannot change its own limits, your settings, the recording, the pit menu or the force feedback.
 
 A race or two proves little: traffic and the track differ. Your own word counts for more than the number.
 
