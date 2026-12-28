@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The map on the overlay: a yellow stretch where a sector has a yellow flag out, and a halo under the track showing where the last lap gained (green) or lost (red) time against the reference.
 - Self-improvement mode: no daily limit on builds any more. It still tries one change at a time and reviews at most six sessions a day.
 - YouTube uploads: when the channel has reached YouTube's upload limit, KerbApex says so in plain words, the reason stays under the buttons, and
   every upload is written to `uploads.log` (Logs tab).
