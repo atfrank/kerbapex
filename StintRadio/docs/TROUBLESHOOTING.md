@@ -38,3 +38,12 @@ First look: **Tools > Check my setup** in the panel, the dashboard at <http://12
 
 Settings changes apply after restart. To collect information for support, send `stintradio.log` and the output of
 `sr health` (neither contains your ElevenLabs key).
+
+## Self-improvement mode
+
+| What you see | What to do |
+|---|---|
+| He never looks at a session | It needs five laps or more with the mode on, then a minute and a half without driving. Six reviews a day at most. The Improve tab says what is going on. |
+| "The review did not work" | Usually the Claude CLI is signed out or there is no network. Sign in, then press *Look at the last session now*. |
+| He is quieter than you like | Say "go back", or press *Take it back*. For changes he kept before: *Put everything it tuned back*. |
+| A change of the code stays on "building" | It is only worked on while you are not driving, and starts again when you were. After three tries it is given up. |

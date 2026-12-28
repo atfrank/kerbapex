@@ -25,6 +25,7 @@ from . import __version__
 from .config import Settings, data_dir
 from . import housekeeping as H
 from .gui_tabs import OverlayTab, ToolsTab, load_prefs, save_prefs
+from .improve_tab import ImproveTab
 from .studio_tab import StudioTab
 
 BG, CARD, EDGE, TEXT, DIM = "#0b0e14", "#131824", "#242b3b", "#f3f6fa", "#8794a6"
@@ -199,6 +200,8 @@ class Panel(tk.Tk):
         book.insert(3, self.tools_tab, text="  Tools  ")
         self.studio_tab = StudioTab(book, self)
         book.insert(4, self.studio_tab, text="  Studio  ")
+        self.improve_tab = ImproveTab(book, self)
+        book.insert(5, self.improve_tab, text="  Improve  ")
         tk.Label(self, textvariable=self.note, bg=BG, fg=DIM, anchor="w", font=("Segoe UI", 9)).pack(fill="x", padx=16, pady=(0, 8))
         threading.Thread(target=self._poll, daemon=True).start()
         self.after(400, self._refresh)

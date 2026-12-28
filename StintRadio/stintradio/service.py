@@ -154,6 +154,15 @@ class LiveService:
             from .pitmenu import LmuMenuWriter
             self.pit_writer = LmuMenuWriter(lambda: self.snap)
         self._lap_pit = False                      # the lap in progress included the pit lane: it is not judged or saved
+        from .diary import Diary
+        from .tuning import Tuning
+        real = self._learn() and getattr(cfg, "game", "") != "replay"
+        self.diary = Diary(data_dir() / "improve" / "diary")          # what the engineer said and was asked (self-improvement mode only)
+        self.tuning = Tuning(data_dir() / "improve" / "tuning.json" if real else None)
+        self.turn_recall.laps = self.tuning.get("turn_laps", self.turn_recall.laps)
+        self.improver = None                       # selfimprove.SelfImprove
+        self._drove_at = time.monotonic()          # when a car was last being driven
+        self._improve_check = 0.0
         self._brief_pending: Optional[dict] = None # a briefing is due when the car stands on the grid
 
     def _voice_on(self) -> None:
@@ -260,7 +269,7 @@ class LiveService:
         eng = self.engineer
         if not on or not self._brake_calls() or eng is None or self.replaying or s.speed <= 60 or self._guiding(s):
             return
-        lo, hi = self.TURN_ETA
+        lo, hi = self.TURN_ETA[0], self.TURN_ETA[1] + self.tuning.get("turn_lead_s", 0)
         v = s.speed / 3.6
         for c in self.coach.corners:
             mark = c.brake if c.brake is not None else c.apex - 60
@@ -390,6 +399,10 @@ class LiveService:
             return
         if not self.coaching and m.kind in self.CORNER_KINDS:
             return
+        why, raw = self.tuning.stops(m.kind, m.text), m.text
+        if why:
+            self.diary.muted(m.kind, why)
+            return
         up = ""
         if self.engineer is not None:
             if self.wording is not None:
@@ -398,14 +411,28 @@ class LiveService:
                 up = mood(m.kind, m.text)
             m = self.engineer.address(m)
         self.said_text.append(m.text)
-        sp, prio, exp, drive = self.speaker, m.priority, m.expires, getattr(self, "drive", 0.0)
+        sp, prio, exp, drive = self.speaker, m.priority, self.tuning.expires(m.kind, m.expires), getattr(self, "drive", 0.0)
         from . import voice
         epoch = sp.epoch
+        noted = self.diary.call(m.kind, raw, m.priority) if self.diary.path is not None and m.kind not in ("answer", "ack") else None
+        from .tuning import KINDS
+        tuned = m.kind in KINDS
+
+        def heard(path):
+            """What to run when the clip has been played."""
+            def done():
+                if tuned:
+                    self.tuning.heard(m.kind, raw)
+                if noted is not None:
+                    noted(voice._secs(path))
+                if m.said is not None:
+                    m.said()
+            return done if tuned or noted is not None or m.said is not None else None
 
         def queue(path):
             if sp.epoch == epoch:               # not if the driver cut the engineer off while it was being made
-                sp.say_file(voice.master(path, drive), prio, exp, self.quiet if gated else None, m.kind,
-                            **({"heard": m.said} if m.said is not None else {}))
+                h = heard(path)
+                sp.say_file(voice.master(path, drive), prio, exp, self.quiet if gated else None, m.kind, **({"heard": h} if h is not None else {}))
         self.radio.submit(m.text, queue, lambda: self.unspoken.append((time.monotonic(), m.text)), **({"mood": up} if up else {}))
 
     # ---- control --------------------------------------------------------------------------------------------------
@@ -441,6 +468,7 @@ class LiveService:
         self._ears_on()
         w = self._wishes()
         news = w.resume() if w is not None else None
+        self._improve_on()
         if news:
             from .engineer import Msg
             threading.Timer(4.0, lambda: self._radio(Msg(news, priority=0, expires=60.0, kind="answer"), gated=True)).start()
@@ -519,8 +547,9 @@ class LiveService:
             from driverdirector.compose import ffmpeg_bin
             rec = ptt.Recorder(ffmpeg_bin(), c.ptt_mic)
             self.ears = ears.Ears(rec.ff, rec.device, c.engineer_name, self._woken, self._heard,
-                                  c.listen_confidence, busy=lambda: self.ptt is not None and self.ptt.recording, on_maybe=self._maybe,
+                                  self.tuning.get("listen_confidence", c.listen_confidence), busy=lambda: self.ptt is not None and self.ptt.recording, on_maybe=self._maybe,
                                   learned=ears.Learned(data_dir() / "ears_learned.json", c.engineer_name))
+            self.ears.on_near = self.diary.near
             self.ears.start()
             self.radio.submit(self._go_ahead(), lambda p: None)      # made now, so it is said at once later
         except Exception as e:
@@ -579,6 +608,8 @@ class LiveService:
     def _interrupt(self) -> None:
         """A question is starting: stop whatever the engineer is saying and drop what was waiting to be said."""
         if self.speaker is not None:
+            if getattr(self.speaker, "speaking", False):
+                self.diary.cut()
             self.speaker.interrupt()
 
     def _heard(self, path, named: bool) -> None:
@@ -636,6 +667,7 @@ class LiveService:
             why = ("my link to Claude is signed out" if "signed out" in str(e) or "authenticate" in str(e).lower()
                    else "I couldn't hear that properly" if "speech" in str(e).lower() or "elevenlabs" in str(e).lower()
                    else "something went wrong on my side")
+            self.diary.question("", f"Can't answer, {why}", time.monotonic() - began, failed=True)
             self._radio(Msg(f"Sorry, I can't answer right now, {why}.", priority=0, expires=30.0, kind="answer"), gated=False)
             return
         if ans is None:
@@ -658,6 +690,7 @@ class LiveService:
             if self.speaker is not None and not self.coaching:
                 self.speaker.interrupt()            # what was queued for the corners goes too
         text = ans.reply
+        self.diary.question(getattr(ans, "question", ""), ans.reply, now - began)
         self.qa.append({"question": getattr(ans, "question", ""), "reply": ans.reply})
         if ans.job:                                   # only the fixed job shapes get through; else say so
             from .jobs import parse
@@ -765,8 +798,97 @@ class LiveService:
                     self.stop()
                 finally:
                     os._exit(0)
-            self.wishes = Wishes(lambda t: self._radio(Msg(t, priority=0, expires=60.0, kind="answer"), gated=True), quit_app)
+            self.wishes = Wishes(lambda t: self._radio(Msg(t, priority=0, expires=60.0, kind="answer"), gated=self.status == "driving"), quit_app,
+                                 idle=self.idle, on_self=lambda row: self.improver.built(row) if self.improver is not None else None)
         return self.wishes
+
+    # ---- self-improvement mode (selfimprove.py) --------------------------------------------------------------------------
+    def idle(self) -> bool:
+        """Nobody has been driving for a while (a pause menu is not enough)."""
+        from .selfimprove import IDLE_S
+        return self.status != "driving" and time.monotonic() - self._drove_at > IDLE_S
+
+    def _improving(self) -> bool:
+        return bool(getattr(self.cfg, "self_improve", False)) and self.improver is not None
+
+    def _improver(self):
+        """The one that reviews the sessions; made once, also when the mode is off (the panel shows what it did). None in a replay or a video."""
+        if self.improver is None and self._learn() and not self.replaying and getattr(self.cfg, "game", "") != "replay":
+            from .engineer import Msg
+            from .selfimprove import SelfImprove
+
+            def client():
+                from driverdirector import commentary
+                exe = commentary.find_claude_cli()
+                if not exe:
+                    raise RuntimeError("the Claude CLI was not found")
+                return commentary.ClaudeCliClient(exe, timeout=240.0)
+
+            def builder():
+                from . import wishes
+                return self._wishes() if wishes.KDEV.is_file() and (wishes.REPO / ".git").exists() else None
+
+            def say(text, heard):
+                self._radio(Msg(text, priority=0, expires=90.0, kind="answer", said=heard), gated=self.status == "driving")
+            self.improver = SelfImprove(data_dir() / "improve", self.tuning, client, say, self.idle, builder,
+                                        on=lambda: bool(getattr(self.cfg, "self_improve", False)), applied=self._tuned)
+        return self.improver
+
+    def _tuned(self) -> None:
+        """A tuned value changed: what is not read each time is set again."""
+        from .recall import REPEAT_LAPS
+        self.turn_recall.laps = self.tuning.get("turn_laps", REPEAT_LAPS)
+        if self.ears is not None and self.ears.confidence != self.tuning.get("listen_confidence", self.cfg.listen_confidence):
+            self._ears_on()
+
+    def _improve_on(self) -> None:
+        si = self._improver()
+        if si is None:
+            return
+        try:
+            si.check_build()
+            if si.on():
+                for p in si.leftovers():
+                    si.session_over(p)
+        except Exception as e:                            # must never keep the engineer from starting
+            self.error = f"self-improvement: {type(e).__name__}: {str(e)[:120]}"
+
+    def set_self_improve(self, on: bool) -> None:
+        """Turned on or off, by radio or in the control panel; kept in the settings."""
+        was, self.cfg.self_improve = bool(getattr(self.cfg, "self_improve", False)), on
+        si = self._improver()
+        if was and not on and si is not None:
+            si.turned_off()
+        try:
+            from .config import Settings
+            st = Settings.load()
+            st.live.self_improve = on
+            st.save()
+        except (OSError, ValueError) as e:
+            self.error = f"self-improvement: not saved ({type(e).__name__})"
+
+    def _improve_tick(self) -> None:
+        """Once a second: keeps the diary of the session, and hands it over when the drive has ended."""
+        now, driving = time.monotonic(), self.status == "driving" and self.sample is not None
+        if driving:
+            self._drove_at = now
+        if not self._improving() or self.replaying:
+            self.diary.close()
+            return
+        if driving:
+            s, snap = self.sample, self.snap
+            self.diary.names([c["name"] for c in snap["cars"] if not c.get("me")] if snap else [], self._driver_name())
+            if self.diary.path is None:
+                kind = self._kind() if self._info else "race" if snap and snap["session"] >= 10 else "session"
+                self.diary.open(kind, s.track, s.car)
+                self.improver.driving_again()
+        elif self.idle():
+            self._diary_over()
+
+    def _diary_over(self) -> None:
+        p = self.diary.close()
+        if p is not None and self._improving():
+            self.improver.session_over(p)
 
     def stop(self) -> dict:
         if self.ptt is not None:
@@ -776,6 +898,7 @@ class LiveService:
             self.ears.stop()
             self.ears = None
         self.board_look.stop()
+        self.diary.close()                                # looked at after the next start
         self.stop_flag = True
         self.status = "stopped"
         for v in {self._chatterbox, self.radio.chatterbox if self.radio is not None else None} - {None}:
@@ -858,6 +981,12 @@ class LiveService:
                         f.write(time.strftime("%m-%d %H:%M:%S ") + traceback.format_exc() + "\n")
                 except Exception:
                     pass
+            if t0 - self._improve_check > 1.0:
+                self._improve_check = t0
+                try:
+                    self._improve_tick()
+                except Exception as e:                    # must never stop the race calls
+                    self.error = f"self-improvement: {type(e).__name__}: {str(e)[:120]}"
             time.sleep(max(0.0, period - (time.perf_counter() - t0)))
 
     def _use(self, ref, track: str, track_len: float, who: str = "") -> None:
@@ -937,6 +1066,8 @@ class LiveService:
                 if pit_lap:
                     self.lap_obs = [n for n in self.lap_obs if n.lap != prev_lap]
                     done = None
+            if prev_lap is not None and s.lap > prev_lap:
+                self.diary.lap(prev_lap, done.time if done is not None else None, self.ref_info.get("time"))
             if done is not None:
                 own = [float(p.stem.split("_")[1]) for p in LP.stored_any(s.track, s.car) if p.stem.startswith("live_")]
                 best_before = min(own) if own else None
@@ -1004,7 +1135,7 @@ class LiveService:
                     if (fc and fc.brake is not None and s.speed > 60 and (s.lap, fc.n) not in self._said_focus
                             and not self._guiding(s)):
                         eta = ((fc.brake - s.dist) % s.track_len if s.track_len else fc.brake - s.dist) / (s.speed / 3.6)
-                        if 5.5 <= eta <= 7.5:            # early enough to be said before the countdown starts
+                        if 5.5 <= eta <= 7.5 + self.tuning.get("turn_lead_s", 0):            # early enough to be said before the countdown starts
                             self._said_focus.add((s.lap, fc.n))
                             for m in self.engineer.approaching(fc.n, fc.name):
                                 self._radio(m, gated=False)
@@ -1093,6 +1224,7 @@ class LiveService:
         from .experiments import Watcher
         from .history import CornerHistory
         from .racewatch import RaceWatch
+        self._diary_over()
         self.session_history = CornerHistory(memory_only=True)
         self.lap_log.clear()
         self.recent_laps.clear()

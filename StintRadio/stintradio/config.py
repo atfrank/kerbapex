@@ -88,6 +88,8 @@ class LiveSettings(BaseModel):
     ptt_beep: bool = True              # a short tone when recording starts (high) and stops (low)
     build_requests: bool = True        # ask for something the engineer cannot do and it is built (sandboxed round), merged if its
                                        # checks pass, and StintRadio restarts at once with it (wishes.py)
+    self_improve: bool = False         # self-improvement mode: after a session the engineer looks at how he did (with Claude), tells you what he
+                                       # will try, tries it, and keeps it or takes it back (selfimprove.py); also changes of the code
     setup_after_runs: bool = True      # LMU: after practice or qualifying (or "update my setup" on the radio), a new setup file
                                        # next to yours with a few changes from the run's data (setuplab.py); nothing is sent to the game
     pit_menu_write: bool = False       # LMU: a pit plan said on the radio is set in the game's pit menu (its REST API, the requests
